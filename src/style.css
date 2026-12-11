@@ -383,6 +383,7 @@ dialog > a .symbol {
   margin: 3px 0 0;
   font-size: 12px;
   color: #999;
+  overflow-wrap: anywhere;
 }
 #conversation {
   flex: 1;

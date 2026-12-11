@@ -403,7 +403,7 @@ try {
   await a.locator("#topic").fill("temporary interest");
   await a.locator("#topic").press("Enter");
   await a.getByRole("button", { name: "Remove topic temporary interest" }).click();
-  await c.locator("#topic").fill("trekking along alpine trails, astronomy,");
+  await c.locator("#topic").fill("astronomy, trekking along alpine trails,");
   await expect(c.locator(".topic-tag")).toHaveCount(2);
   await shot(a, "15-multiple-topics");
   await a.locator("#start").click();
@@ -420,14 +420,24 @@ try {
   await connected(a, c);
   await expect(b.locator("#message")).toBeDisabled();
   await expect(a.locator("#peer-profile")).toHaveText("Man · New Zealand");
-  await expect(a.locator("#match-reason")).toHaveText("Matched by topic · gender · country");
+  await expect(a.locator("#match-reason")).toHaveText("Matched by topic “hiking in the mountains” · gender · country");
+  await expect(c.locator("#match-reason")).toHaveText("Matched by topic “trekking along alpine trails” · gender · country");
   await shot(a, "19-combined-match");
+  await a.setViewportSize({ width: 390, height: 844 });
+  await shot(a, "20-topic-match-narrow");
+  expect(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await a.setViewportSize({ width: 1280, height: 800 });
+  const topicResumesBefore = clients[0].frames.map(frame => JSON.parse(frame)).filter(frame => frame.type === "resume").length;
+  await a.evaluate(() => window.testSockets.findLast(socket => socket.url.endsWith("/connect")).close());
+  await expect.poll(() => clients[0].frames.map(frame => JSON.parse(frame)).filter(frame => frame.type === "resume").length).toBeGreaterThan(topicResumesBefore);
+  await connected(a, c);
+  await expect(a.locator("#match-reason")).toHaveText("Matched by topic “hiking in the mountains” · gender · country");
   const vectors = clients.map(
     (client) =>
       client.frames.map((f) => JSON.parse(f)).findLast((f) => f.type === "join")
         .vectors,
   );
-  const related = similarity(vectors[0][0], vectors[2][0]);
+  const related = similarity(vectors[0][0], vectors[2][1]);
   const unrelated = similarity(vectors[0][0], vectors[1][0]);
   expect(related).toBeGreaterThanOrEqual(0.42);
   expect(unrelated).toBeLessThan(0.42);
@@ -443,6 +453,20 @@ try {
   await a.locator("#composer").press("Enter");
   await expect(c.locator(".bubble")).toHaveText("Different words. Same trail.");
   for (const page of [a, b, c]) await page.locator("#leave").click();
+
+  const longTopic = "mountains".repeat(17) + " hiking";
+  for (const page of [a, c]) {
+    await preferences(page, { topic: longTopic, country: "AQ", countries: ["AQ"] });
+    await page.locator("#start").click();
+  }
+  await connected(a, c);
+  await expect(a.locator("#match-reason")).toHaveText(`Matched by topic “${longTopic}” · country`);
+  await a.setViewportSize({ width: 390, height: 844 });
+  expect(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await shot(a, "21-long-topic-match");
+  await a.setViewportSize({ width: 1280, height: 800 });
+  for (const page of [a, c]) await page.locator("#leave").click();
+  console.log("PASS exact matched topic per client, including a non-first topic, reconnect and 160-character narrow layout");
 
   for (const client of clients) {
     expect(await client.context.cookies()).toEqual([]);

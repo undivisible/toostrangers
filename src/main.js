@@ -281,7 +281,10 @@ async function negotiate(current, data) {
       const gender = { woman: "Woman", man: "Man", nonbinary: "Nonbinary" }[data.peer.gender] || "Gender not shared";
       const country = countryNames.get(data.peer.country) || "Country not shared";
       $("peer-profile").textContent = `${gender} · ${country}`;
-      const reasons = data.peer.matchedBy.filter(reason => ["topic", "gender", "country"].includes(reason));
+      const topic = topics[data.peer.topicIndex];
+      const reasons = data.peer.matchedBy
+        .filter(reason => ["topic", "gender", "country"].includes(reason))
+        .map(reason => reason === "topic" && topic ? `topic “${topic}”` : reason);
       $("match-reason").textContent = reasons.length ? `Matched by ${reasons.join(" · ")}` : "Random match";
       $("peer-info").hidden = false;
     }

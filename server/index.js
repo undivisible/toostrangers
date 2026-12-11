@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { parsePreferences, score } from "./matching.js";
+import { parsePreferences, score, similarity } from "./matching.js";
 
 export default {
   async fetch(request, env) {
@@ -226,11 +226,15 @@ export class Lobby extends DurableObject {
     if (bestScore > 0) matchedBy.push("topic");
     if (entry.preferences.seeking || best.preferences.seeking) matchedBy.push("gender");
     if (entry.preferences.countries.length || best.preferences.countries.length) matchedBy.push("country");
+    const topicPair = bestScore > 0 ? entry.preferences.vectors.flatMap((v, i) =>
+      best.preferences.vectors.map((w, j) => ({ i, j, value: similarity(v, w) })),
+    ).find(pair => pair.value === bestScore) : null;
     for (const client of [entry, best]) {
       client.details = {
         gender: client.peer.preferences.shareProfile ? client.peer.preferences.gender : "",
         country: client.peer.preferences.shareProfile ? client.peer.preferences.country : "",
         matchedBy,
+        topicIndex: client === entry ? topicPair?.i : topicPair?.j,
       };
     }
     entry.preferences = null;
