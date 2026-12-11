@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "toostrangers-signal",
+  "main": "server/index.js",
+  "compatibility_date": "2026-12-01",
+  "account_id": "fc62a6e6528bec6d3d81c3bf8967ceeb",
+  "workers_dev": true,
+  "observability": {
+    "enabled": false,
+    "logs": { "enabled": false, "invocation_logs": false },
+    "traces": { "enabled": false },
+  },
+  "logpush": false,
+  "durable_objects": {
+    "bindings": [{ "name": "LOBBY", "class_name": "Lobby" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Lobby"] }],
+  "vars": { "ALLOWED_ORIGIN": "https://toostrangers.pages.dev" },
+}

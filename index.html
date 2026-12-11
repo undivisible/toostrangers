@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#000000" />
+    <meta name="description" content="Anonymous peer-to-peer text chat." />
+    <title>toostrangers</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header>
+      <a class="wordmark" href="/" aria-label="toostrangers home"
+        >too<span>strangers</span></a
+      ><button id="privacy-open" class="quiet">Privacy</button>
+    </header>
+    <main>
+      <section id="home" aria-label="Start a conversation">
+        <div class="encounter" aria-hidden="true"><i></i><i></i></div>
+        <button id="start" class="primary">
+          Chat <span aria-hidden="true">↗</span>
+        </button>
+        <details id="preferences">
+          <summary>Preferences <span aria-hidden="true">+</span></summary>
+          <div class="fields">
+            <label
+              >Topic <span>optional</span
+              ><input
+                id="topic"
+                maxlength="160"
+                placeholder="Any"
+                autocomplete="off"
+            /></label>
+            <div class="gender-fields">
+              <label
+                >I'm <span>optional</span
+                ><select id="gender">
+                  <option value="">Not shared</option>
+                  <option value="woman">A woman</option>
+                  <option value="man">A man</option>
+                  <option value="nonbinary">Nonbinary</option>
+                </select></label
+              >
+              <label
+                >Meet <span>optional</span
+                ><select id="seeking">
+                  <option value="">Anyone</option>
+                  <option value="woman">Women</option>
+                  <option value="man">Men</option>
+                  <option value="nonbinary">Nonbinary people</option>
+                </select></label
+              >
+            </div>
+          </div>
+        </details>
+        <p class="consent">18+</p>
+      </section>
+      <section id="room" hidden aria-label="Conversation">
+        <div class="room-top">
+          <p id="status" role="status" aria-live="polite">Finding someone…</p>
+          <div>
+            <button id="skip" class="quiet">Skip ↗</button
+            ><button id="leave" class="quiet">Leave ×</button>
+          </div>
+        </div>
+        <div
+          id="messages"
+          role="log"
+          aria-live="polite"
+          aria-label="Messages"
+        ></div>
+        <form id="composer">
+          <input
+            id="message"
+            placeholder="Message"
+            aria-label="Message"
+            maxlength="4000"
+            autocomplete="off"
+            disabled
+          /><button id="send" type="submit" aria-label="Send message" disabled>
+            ↑
+          </button>
+        </form>
+      </section>
+    </main>
+    <footer>
+      <span>No cryptocurrency. No memecoins.</span>
+      <nav aria-label="Project">
+        <a
+          href="https://github.com/sponsors/undivisible"
+          target="_blank"
+          rel="noreferrer"
+          >Sponsor ↗</a
+        ><a
+          href="https://github.com/undivisible/toostrangers"
+          target="_blank"
+          rel="noreferrer"
+          >Source ↗</a
+        >
+      </nav>
+    </footer>
+    <dialog id="privacy">
+      <div class="dialog-top">
+        <h2>Privacy</h2>
+        <button id="privacy-close" aria-label="Close privacy information">
+          ×
+        </button>
+      </div>
+      <ul>
+        <li>
+          Encrypted peer-to-peer chat. No saved messages. Leave or skip clears
+          chat.
+        </li>
+        <li>Your peer may see your IP address and can copy messages.</li>
+        <li>
+          Topics run on your device. Only temporary vectors and voluntary gender
+          choices reach matching. No identity inference.
+        </li>
+        <li>
+          Memory only. No cookies, persistent IDs, app analytics, or app logs.
+          Preferences dropped on pairing.
+        </li>
+        <li>
+          Pairs stay resumable until someone leaves or the 30-minute session
+          expires. Unmatched tickets expire 2 minutes after disconnect. Reloads
+          cannot recover tickets.
+        </li>
+        <li>
+          <strong>Provider-wide zero retention is unverified.</strong>
+          Cloudflare processes metadata and adds network-error reporting.
+          Account-wide log exports could not be inspected.
+        </li>
+        <li>
+          18+ only. No moderation or identity checks. Some networks won't
+          connect. Topic matching is approximate, best in English.
+        </li>
+      </ul>
+      <a
+        href="https://github.com/undivisible/toostrangers#privacy-contract"
+        target="_blank"
+        rel="noreferrer"
+        >Details ↗</a
+      >
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

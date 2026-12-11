@@ -1,0 +1,26 @@
+toostrangers third-party notices
+
+Transformers.js 3.8.1
+Copyright Hugging Face, Inc. Licensed under Apache License 2.0.
+https://github.com/huggingface/transformers.js
+See /licenses/Apache-2.0.txt.
+
+all-MiniLM-L6-v2
+sentence-transformers/all-MiniLM-L6-v2, ONNX conversion by Xenova.
+Licensed under Apache License 2.0. Model revision:
+751bff37182d3f1213fa05d7196b954e230abad9
+https://huggingface.co/Xenova/all-MiniLM-L6-v2
+See /licenses/Apache-2.0.txt.
+
+ONNX Runtime Web
+Copyright (c) Microsoft Corporation. All rights reserved.
+Licensed under the MIT License. See /licenses/ONNX-Runtime.txt.
+https://github.com/microsoft/onnxruntime
+
+protobufjs
+Copyright (c) 2016, Daniel Wirtz. Licensed under BSD-3-Clause.
+See /licenses/protobufjs.txt.
+
+long.js
+Copyright 2009 The Closure Library Authors, 2020 Daniel Wirtz / dcodeIO.
+Licensed under Apache License 2.0. See /licenses/Apache-2.0.txt.
