@@ -487,6 +487,17 @@ dialog > a .symbol {
 .image-bubble.mine {
   background: #111;
 }
+.image-bubble:focus-visible {
+  outline: none;
+}
+.image-bubble:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 2px solid #eee;
+  border-radius: inherit;
+  pointer-events: none;
+}
 .image-bubble img {
   display: block;
   width: 100%;

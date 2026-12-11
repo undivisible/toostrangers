@@ -59,15 +59,22 @@ try {
       window.testSockets = [];
       window.testChannels = [];
       window.testBinaryFrames = [];
+      window.testReceivedBinary = [];
+      const captureChannel = channel => {
+        window.testChannels.push(channel);
+        channel.addEventListener("message", ({ data }) => {
+          if (data instanceof ArrayBuffer) window.testReceivedBinary.push(data);
+        });
+      };
       const NativePeer = window.RTCPeerConnection;
       window.RTCPeerConnection = class extends NativePeer {
         constructor(...args) {
           super(...args);
-          this.addEventListener("datachannel", ({ channel }) => window.testChannels.push(channel));
+          this.addEventListener("datachannel", ({ channel }) => captureChannel(channel));
         }
         createDataChannel(...args) {
           const channel = super.createDataChannel(...args);
-          window.testChannels.push(channel);
+          captureChannel(channel);
           return channel;
         }
       };
@@ -103,7 +110,11 @@ try {
   await expect(a.locator(".consent")).toContainText("Your peer may see your IP address.");
   await expect(a.locator("footer")).not.toContainText("cryptocurrency");
   await expect(a.locator("#online-count")).toHaveText(/^[1-9]\d* online$/);
-  await expect.poll(async () => Number((await a.locator("#online-count").textContent()).split(" ")[0])).toBeGreaterThanOrEqual(3);
+  // Other public visitors may already be online. Wait for all test clients before taking a baseline.
+  await expect.poll(async () => {
+    const counts = await Promise.all([a, b, c].map(page => page.locator("#online-count").textContent()));
+    return counts.every(count => count === counts[0]) && Number(counts[0].split(" ")[0]) >= 3;
+  }).toBe(true);
   const online = Number((await a.locator("#online-count").textContent()).split(" ")[0]);
   for (const page of [b, c]) await expect(page.locator("#online-count")).toHaveText(`${online} online`);
   await c.goto("about:blank");
@@ -173,7 +184,9 @@ try {
   await expect(received).toHaveAttribute("aria-pressed", "false");
   await expect(received.locator("img")).toHaveCSS("filter", "blur(24px)");
   const imageInfo = await received.locator("img").evaluate(async (image) => {
-    const bytes = new Uint8Array(await (await fetch(image.src)).arrayBuffer());
+    const frames = window.testReceivedBinary;
+    const bytes = new Uint8Array(new DataView(frames[0]).getUint32(0));
+    for (const frame of frames) bytes.set(new Uint8Array(frame, 8), new DataView(frame).getUint32(4));
     return { width: image.naturalWidth, height: image.naturalHeight, size: bytes.length, metadata: new TextDecoder().decode(bytes).includes("GPS_PRIVATE_TEST_METADATA") };
   });
   expect(imageInfo.width).toBe(1600);
@@ -279,7 +292,12 @@ try {
   await expect(a.locator(".bubble")).toHaveCount(0);
   await expect(b.locator("#message")).toBeDisabled();
   await expect(b.locator(".bubble")).toHaveCount(0);
-  expect(await b.evaluate(async url => { try { await fetch(url); return true; } catch { return false; } }, receivedUrl)).toBe(false);
+  expect(await b.evaluate(url => new Promise(resolve => {
+    const image = new Image();
+    image.onload = () => resolve(true);
+    image.onerror = () => resolve(false);
+    image.src = url;
+  }), receivedUrl)).toBe(false);
   await shot(b, "05-left");
   await c.locator("#start").click();
   await connected(a, c);
