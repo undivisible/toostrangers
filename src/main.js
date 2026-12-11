@@ -5,7 +5,9 @@ import { prepareImage, sendImage, validImage, MAX_IMAGE_BYTES, IMAGE_CHUNK_BYTES
 import { COUNTRY_CODES } from "../shared/countries.js";
 
 const $ = (id) => document.getElementById(id);
-Alpine.data("privacyDialog", () => ({
+Alpine.data("chatUi", () => ({
+  start, leave, addCountry, topicKeydown, topicInput, sendImageFile, sendMessage,
+  chooseImage() { this.$refs.imageFile.click(); },
   openPrivacy() { this.$refs.privacy.showModal(); },
   closePrivacy() { this.$refs.privacy.close(); },
   closeBackdrop(event) {
@@ -494,9 +496,7 @@ async function start() {
   connect(current);
 }
 
-$("start").onclick = start;
-$("skip").onclick = start;
-$("leave").onclick = () => {
+function leave() {
   stop();
   $("topic").value = "";
   topics.length = 0;
@@ -510,7 +510,7 @@ $("leave").onclick = () => {
   $("room").hidden = true;
   $("home").hidden = false;
   $("start").focus();
-};
+}
 function renderTopics() {
   $("topics").replaceChildren();
   for (const topic of topics) {
@@ -551,11 +551,11 @@ function renderCountries() {
   $("country-filter").options[0].text = countries.length ? "Add a country" : "Anywhere";
   $("country-filter").value = "";
 }
-$("country-filter").onchange = () => {
+function addCountry() {
   const code = $("country-filter").value;
   if (code && !countries.includes(code)) countries.push(code);
   renderCountries();
-};
+}
 function addTopics(value) {
   const additions = value.split(",").map((topic) => topic.trim()).filter(Boolean);
   const next = [...topics];
@@ -571,19 +571,18 @@ function addTopics(value) {
   renderTopics();
   return true;
 }
-$("topic").onkeydown = (event) => {
+function topicKeydown(event) {
   if (event.isComposing || !["Enter", ","].includes(event.key)) return;
   event.preventDefault();
   if (addTopics($("topic").value)) $("topic").value = "";
-};
-$("topic").oninput = (event) => {
+}
+function topicInput(event) {
   if (event.isComposing || !$("topic").value.includes(",")) return;
   const parts = $("topic").value.split(",");
   const remainder = parts.pop();
   if (addTopics(parts.join(","))) $("topic").value = remainder;
-};
-$("attach").onclick = () => $("image-file").click();
-$("image-file").onchange = async () => {
+}
+async function sendImageFile() {
   const file = $("image-file").files[0];
   $("image-file").value = "";
   const current = session, channel = current?.channel;
@@ -606,8 +605,8 @@ $("image-file").onchange = async () => {
     current.sendingImage = false;
     if (session === current) $("attach").disabled = $("message").disabled;
   }
-};
-$("composer").onsubmit = (event) => {
+}
+function sendMessage(event) {
   event.preventDefault();
   const text = $("message").value.trim();
   if (!text || session?.channel?.readyState !== "open" || $("message").disabled)
@@ -619,7 +618,7 @@ $("composer").onsubmit = (event) => {
   } catch {
     restartPeer(session);
   }
-};
+}
 window.addEventListener("pagehide", () => {
   presenceSuspended = true;
   closePresence();

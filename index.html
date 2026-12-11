@@ -11,7 +11,7 @@
     <title>toostrangers</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   </head>
-  <body class="m-0 min-h-[100svh] flex flex-col" x-data="privacyDialog">
+  <body class="m-0 min-h-[100svh] flex flex-col" x-data="chatUi">
     <header class="flex items-center justify-between">
       <a class="wordmark" href="/" aria-label="toostrangers home"
         ><b>too</b><span>strangers</span></a
@@ -25,7 +25,7 @@
     <main class="flex-1 grid place-items-center">
       <section id="home" aria-label="Start a conversation">
         <div class="encounter" aria-hidden="true"><i></i><i></i></div>
-        <button id="start" class="primary">
+        <button id="start" class="primary" x-on:click="start">
           Talk to a stranger <span class="symbol" aria-hidden="true">arrow_outward</span>
         </button>
         <details id="preferences">
@@ -40,6 +40,8 @@
                 autocomplete="off"
                 aria-label="Add a topic"
                 aria-describedby="topic-note"
+                x-on:keydown="topicKeydown"
+                x-on:input="topicInput"
             /></div>
             <p id="topic-note" class="field-note" role="status" hidden></p>
             <div class="gender-fields">
@@ -68,7 +70,7 @@
               </label>
               <div>
                 <label for="country-filter">Meet in <span>optional</span></label>
-                <select id="country-filter"><option value="">Anywhere</option></select>
+                <select id="country-filter" x-on:change="addCountry"><option value="">Anywhere</option></select>
                 <div id="countries" class="topic-tags" aria-label="Countries to meet"></div>
               </div>
             </div>
@@ -80,14 +82,14 @@
       <section id="room" hidden aria-label="Conversation">
         <div class="room-top">
           <p id="status" role="status" aria-live="polite">Finding someone…</p>
-          <div>
-            <button id="skip" class="quiet">Skip <span class="symbol" aria-hidden="true">skip_next</span></button
-            ><button id="leave" class="quiet">Leave <span class="symbol" aria-hidden="true">close</span></button>
+          <div class="flex whitespace-nowrap">
+            <button id="skip" class="quiet" x-on:click="start">Skip <span class="symbol" aria-hidden="true">skip_next</span></button
+            ><button id="leave" class="quiet" x-on:click="leave">Leave <span class="symbol" aria-hidden="true">close</span></button>
           </div>
         </div>
-        <div id="peer-info" hidden aria-label="About your match" title="Self-reported. Not verified.">
-          <p id="peer-profile"></p>
-          <p id="match-reason"></p>
+        <div id="peer-info" class="peer-info" hidden aria-label="About your match" title="Self-reported. Not verified.">
+          <p id="peer-profile" class="peer-profile"></p>
+          <p id="match-reason" class="match-reason"></p>
         </div>
         <div id="conversation">
           <div id="room-state" aria-hidden="true">
@@ -104,19 +106,20 @@
             aria-label="Messages"
           ></div>
         </div>
-        <form id="composer">
-          <input id="image-file" type="file" accept="image/jpeg,image/png,image/webp" hidden />
-          <button id="attach" type="button" aria-label="Send an image" title="Send an image" disabled>
+        <form id="composer" class="composer" x-on:submit="sendMessage">
+          <input id="image-file" x-ref="imageFile" x-on:change="sendImageFile" type="file" accept="image/jpeg,image/png,image/webp" hidden />
+          <button id="attach" class="icon-button" x-on:click="chooseImage" type="button" aria-label="Send an image" title="Send an image" disabled>
             <span class="symbol" aria-hidden="true">add_photo_alternate</span>
           </button>
           <input
             id="message"
+            class="message-input"
             placeholder="Message"
             aria-label="Message"
             maxlength="4000"
             autocomplete="off"
             disabled
-          /><button id="send" type="submit" aria-label="Send message" disabled>
+          /><button id="send" class="icon-button send-button" type="submit" aria-label="Send message" disabled>
             <span class="symbol" aria-hidden="true">arrow_upward</span>
           </button>
         </form>
@@ -147,27 +150,11 @@
       </div>
       <ul>
         <li>We don’t save your chats or track you.</li>
-        <li>
-          WebRTC encrypts messages and images between browsers. Peer identities aren't verified. Leave or skip clears the chat.
-        </li>
-        <li>Images stay peer-to-peer, with metadata stripped before sending. Received images are blurred until you click. Your peer can still save them.</li>
-        <li>Connections are direct. You and your peer may see each other’s IP address. We recommend using a VPN. Your peer can copy messages.</li>
-        <li>
-          Topics run on your device. Only temporary vectors and chosen gender/country preferences reach matching. Gender and country are self-reported, shared with your peer, and never inferred or verified.
-        </li>
-        <li>
-          Memory only. No cookies, persistent IDs, app analytics, or app logs.
-          Topic vectors and filters are dropped on pairing. Shared gender, country and match reason stay in memory until the session ends.
-        </li>
-        <li>
-          Pairs stay resumable until someone leaves or the 30-minute session
-          expires. Unmatched tickets expire 2 minutes after disconnect. Reloads
-          cannot recover tickets.
-        </li>
-        <li>
-          18+ only. No moderation or identity checks. Some networks won't
-          connect. Topic matching is approximate, best in English.
-        </li>
+        <li>Encrypted peer-to-peer text and images. Skip or leave clears your chat.</li>
+        <li>Direct connections may expose each other’s IP addresses. Use a VPN.</li>
+        <li>Topics stay on your device. Matching uses temporary vectors and voluntary gender/country choices.</li>
+        <li>Memory only. No cookies, persistent IDs, app analytics or app logs. Sessions last up to 30 minutes.</li>
+        <li>18+. No moderation or identity verification.</li>
         <li>No cryptocurrency. No memecoins.</li>
       </ul>
       <a

@@ -136,7 +136,10 @@ try {
   await shot(a, "01-home");
   await a.locator("#privacy-open").click();
   await expect(a.locator("#privacy")).toBeVisible();
-  await expect(a.locator("#privacy")).toContainText("Connections are direct. You and your peer may see each other’s IP address. We recommend using a VPN.");
+  await expect(a.locator("#privacy")).toContainText("Direct connections may expose each other’s IP addresses. Use a VPN.");
+  await expect(a.locator("#privacy li")).toHaveCount(7);
+  await expect(a.locator("#privacy")).not.toContainText("copy");
+  await expect(a.locator("#privacy")).not.toContainText("save them");
   await expect(a.locator("#privacy li").last()).toHaveText("No cryptocurrency. No memecoins.");
   await expect(a.locator("#privacy li").first()).toHaveText("We don’t save your chats or track you.");
   await expect(a.locator("#privacy")).not.toContainText("Provider-wide");

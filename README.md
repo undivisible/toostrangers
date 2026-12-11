@@ -7,7 +7,7 @@ Anonymous, one-tap, peer-to-peer text and image chat. Black, quiet, no signup.
 
 ## Stack
 
-Vite builds static Cloudflare Pages assets. UnoCSS generates layout utilities at build time; no runtime CSS engine or CDN is used. Bundled Alpine.js (`@alpinejs/csp`) controls the privacy dialog without requiring `unsafe-eval`. Chat and images use native WebRTC data channels. A separate Cloudflare Worker routes queueing, presence, and signaling to a Durable Object whose state exists only in RAM. Transformers.js loads a self-hosted model only after someone supplies a topic. All runtime HTTP assets come from the site's own origin.
+Vite builds static Cloudflare Pages assets. UnoCSS generates layout utilities and component shortcuts at build time; custom CSS owns typography, animation and visual states. No runtime CSS engine or CDN is used. Bundled Alpine.js (`@alpinejs/csp`) binds chat actions, topic/country inputs, image selection and the privacy dialog without requiring `unsafe-eval`. Chat and images use native WebRTC data channels. A native-fetch Cloudflare Worker, without Hono, routes queueing, presence, and signaling to a Durable Object whose state exists only in RAM. Transformers.js loads a self-hosted model only after someone supplies a topic. All runtime HTTP assets come from the site's own origin.
 
 ## Matching
 

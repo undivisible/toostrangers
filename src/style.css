@@ -20,12 +20,6 @@
   text-transform: none;
   white-space: nowrap;
   font-feature-settings: "liga";
-  display: inline-block;
-  width: 1em;
-  height: 1em;
-  flex-shrink: 0;
-  overflow: hidden;
-  vertical-align: middle;
   -webkit-font-smoothing: antialiased;
 }
 :root {
@@ -129,14 +123,6 @@ footer {
 #online .symbol {
   font-size: 18px;
 }
-.quiet {
-  font-size: 14px;
-  padding: 12px;
-  color: #aaa;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .quiet:hover {
   color: white;
 }
@@ -170,22 +156,34 @@ main {
   background: #656565;
   transform: rotate(12deg);
 }
+#home > .encounter {
+  width: 72px;
+  height: 60px;
+  padding: 8px;
+  margin-left: -8px;
+  margin-bottom: 28px;
+}
+#home > .encounter i {
+  transform-origin: 50% 60%;
+  transition: transform 280ms var(--ease-out), background-color 240ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  #home > .encounter:hover i:first-child {
+    transform: translate(2px, -3px) rotate(10deg);
+  }
+  #home > .encounter:hover i + i {
+    transform: translate(-2px, -3px) rotate(-10deg);
+    background: #999;
+  }
+}
 .primary {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-  background: #e6e6e6;
-  color: #080808;
-  font-size: 16px;
-  border-radius: 5px;
-  padding: 19px 22px;
   transition:
     background 0.15s,
     transform 160ms var(--ease-out);
 }
 .primary .symbol {
-  font-size: 24px;
+  font-size: 22px;
+  transform: translateY(1px);
 }
 .primary:hover {
   background: white;
@@ -202,6 +200,7 @@ summary {
   color: #999;
   cursor: pointer;
   display: flex;
+  align-items: center;
   justify-content: space-between;
   padding: 9px 0;
 }
@@ -214,9 +213,6 @@ summary .symbol {
 }
 details[open] summary .symbol {
   transform: rotate(45deg);
-}
-.fields {
-  padding-top: 23px;
 }
 @supports (interpolate-size: allow-keywords) {
   details::details-content {
@@ -262,22 +258,6 @@ select {
 select:focus-visible {
   outline-offset: -3px;
 }
-.gender-fields,
-.country-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin-top: 24px;
-}
-.topic-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin-top: 12px;
-}
-.topic-tags:empty {
-  display: none;
-}
 .topic-tag,
 .country-tag {
   display: inline-flex;
@@ -305,17 +285,6 @@ select:focus-visible {
 .topic-tag:hover .symbol,
 .country-tag:hover .symbol {
   color: #eee;
-}
-.field-note {
-  font-size: 12px;
-  line-height: 1.5;
-  margin: 10px 0 0;
-  color: #aaa;
-}
-.consent {
-  font-size: 11px;
-  color: #888;
-  margin: 30px 0 0;
 }
 footer {
   font-size: 11px;
@@ -353,37 +322,10 @@ dialog > a .symbol {
 #home[hidden] {
   display: none;
 }
-.room-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 15px;
-}
 #status {
   font-size: 14px;
   color: #bdbdbd;
   margin: 0;
-}
-.room-top > div {
-  display: flex;
-  white-space: nowrap;
-}
-#peer-info {
-  padding: 16px 0 0;
-  line-height: 1.5;
-}
-#peer-profile {
-  margin: 0;
-  font-size: 14px;
-  color: #ddd;
-}
-#match-reason {
-  margin: 3px 0 0;
-  font-size: 12px;
-  color: #999;
-  overflow-wrap: anywhere;
 }
 #conversation {
   flex: 1;
@@ -554,41 +496,42 @@ dialog > a .symbol {
   opacity: 0;
 }
 #composer {
-  display: flex;
-  align-items: center;
-  border: 1px solid #333;
-  border-radius: 5px;
-  padding: 4px 6px 4px 0;
+  transition: border-color 160ms ease;
 }
-#message {
-  border: 0;
-  margin: 0;
-  background: none;
-  padding: 15px;
-  font-size: 15px;
+#composer:focus-within {
+  border-color: #777;
+}
+#composer:has(#message:focus-visible) {
+  outline: 1px solid #777;
+  outline-offset: 0;
+}
+#attach,
+#send {
+  transition: background-color 160ms ease, color 160ms ease, transform 160ms var(--ease-out);
 }
 #attach {
-  flex-shrink: 0;
-  width: 42px;
-  height: 42px;
-  margin-left: 6px;
-  color: #bbb;
-  display: grid;
-  place-items: center;
+  color: #aaa;
+}
+#attach:not(:disabled):hover {
+  color: #eee;
+  background: #181818;
 }
 #attach .symbol {
-  font-size: 23px;
+  font-size: 22px;
 }
 #message:focus-visible {
-  outline-offset: -3px;
+  outline: none;
 }
-#send {
-  background: #ddd;
-  color: #111;
-  border-radius: 4px;
-  font-size: 24px;
-  min-width: 42px;
-  height: 42px;
+#send .symbol {
+  font-size: 22px;
+}
+#send:not(:disabled):hover {
+  background: #fff;
+}
+#send:disabled {
+  background: #171717;
+  color: #666;
+  opacity: 1;
 }
 dialog {
   background: #090909;
