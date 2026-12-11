@@ -21,7 +21,7 @@ self.onmessage = async ({ data }) => {
     });
     const model = await extractor;
     const output = await model(data, { pooling: "mean", normalize: true });
-    self.postMessage({ vector: Array.from(output.data) });
+    self.postMessage({ vectors: output.tolist() });
   } catch {
     extractor = undefined;
     self.postMessage({ error: true });

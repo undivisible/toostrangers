@@ -57,6 +57,25 @@ try {
     });
     await context.addInitScript(() => {
       window.testSockets = [];
+      window.testChannels = [];
+      window.testBinaryFrames = [];
+      const NativePeer = window.RTCPeerConnection;
+      window.RTCPeerConnection = class extends NativePeer {
+        constructor(...args) {
+          super(...args);
+          this.addEventListener("datachannel", ({ channel }) => window.testChannels.push(channel));
+        }
+        createDataChannel(...args) {
+          const channel = super.createDataChannel(...args);
+          window.testChannels.push(channel);
+          return channel;
+        }
+      };
+      const nativeSend = RTCDataChannel.prototype.send;
+      RTCDataChannel.prototype.send = function(data) {
+        if (data instanceof ArrayBuffer) window.testBinaryFrames.push(data.byteLength);
+        return nativeSend.call(this, data);
+      };
       const NativeWebSocket = window.WebSocket;
       window.WebSocket = class extends NativeWebSocket {
         constructor(...args) {
@@ -67,18 +86,21 @@ try {
     });
     const page = await context.newPage();
     const frames = [];
+    const urls = [];
     page.on("websocket", (socket) =>
       socket.on("framesent", ({ payload }) => frames.push(String(payload))),
     );
     page.on("pageerror", (error) => errors.push(error.message));
-    page.on("request", (request) =>
-      requests.add(new URL(request.url()).origin),
-    );
+    page.on("request", (request) => {
+      requests.add(new URL(request.url()).origin);
+      urls.push(request.url());
+    });
     await page.goto(url);
-    clients.push({ page, context, frames });
+    clients.push({ page, context, frames, urls });
   }
   const [a, b, c] = clients.map((client) => client.page);
   await expect(a.locator("#start")).toHaveAccessibleName("Talk to a stranger");
+  await expect(a.locator(".consent")).toContainText("Your peer may see your IP address.");
   await expect(a.locator("footer")).not.toContainText("cryptocurrency");
   await expect(a.locator("#online-count")).toHaveText(/^[1-9]\d* online$/);
   await expect.poll(async () => Number((await a.locator("#online-count").textContent()).split(" ")[0])).toBeGreaterThanOrEqual(3);
@@ -120,6 +142,71 @@ try {
     "And hello back from B.",
   );
   await shot(a, "04-chat");
+  const originalImage = await a.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 2000; canvas.height = 1200;
+    const ctx = canvas.getContext("2d");
+    let seed = 42;
+    const texture = ctx.createImageData(canvas.width, canvas.height);
+    for (let i = 0; i < texture.data.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      texture.data[i] = 20 + (seed & 127);
+      texture.data[i + 1] = 60 + ((seed >>> 8) & 127);
+      texture.data[i + 2] = 100 + ((seed >>> 16) & 127);
+      texture.data[i + 3] = 255;
+    }
+    ctx.putImageData(texture, 0, 0);
+    ctx.fillStyle = "#f4b786"; ctx.fillRect(180, 260, 1640, 680);
+    ctx.fillStyle = "#10272d"; ctx.font = "bold 150px Arial";
+    ctx.fillText("hello, stranger", 275, 650);
+    return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
+  });
+  const originalBytes = Buffer.from(originalImage, "base64");
+  const metadata = Buffer.from("Exif\0\0GPS_PRIVATE_TEST_METADATA");
+  const app1 = Buffer.alloc(4); app1[0] = 255; app1[1] = 225;
+  app1.writeUInt16BE(metadata.length + 2, 2);
+  const imageFile = { name: "private-filename.jpg", mimeType: "image/jpeg", buffer: Buffer.concat([originalBytes.subarray(0, 2), app1, metadata, originalBytes.subarray(2)]) };
+  await a.locator("#image-file").setInputFiles(imageFile);
+  const received = b.locator("button.image-bubble");
+  await expect(received).toHaveCount(1);
+  await expect(received.locator("img")).toHaveJSProperty("complete", true);
+  await expect(received).toHaveAttribute("aria-pressed", "false");
+  await expect(received.locator("img")).toHaveCSS("filter", "blur(24px)");
+  const imageInfo = await received.locator("img").evaluate(async (image) => {
+    const bytes = new Uint8Array(await (await fetch(image.src)).arrayBuffer());
+    return { width: image.naturalWidth, height: image.naturalHeight, size: bytes.length, metadata: new TextDecoder().decode(bytes).includes("GPS_PRIVATE_TEST_METADATA") };
+  });
+  expect(imageInfo.width).toBe(1600);
+  expect(imageInfo.height).toBe(960);
+  expect(imageInfo.size).toBeGreaterThan(16 * 1024);
+  expect(imageInfo.size).toBeLessThanOrEqual(512 * 1024);
+  expect(imageInfo.metadata).toBe(false);
+  expect(await a.evaluate(() => window.testBinaryFrames.every(size => size <= 16 * 1024))).toBe(true);
+  await shot(b, "12-image-blurred");
+  await received.click();
+  await expect(received).toHaveAttribute("aria-pressed", "true");
+  await expect(received.locator("img")).toHaveCSS("filter", "none");
+  await shot(b, "13-image-revealed");
+  await received.press("Space");
+  await expect(received).toHaveAttribute("aria-pressed", "false");
+  await received.press("Enter");
+  await expect(received).toHaveAttribute("aria-pressed", "true");
+  await b.setViewportSize({ width: 390, height: 844 });
+  await shot(b, "14-narrow-image");
+  expect(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await b.setViewportSize({ width: 1280, height: 800 });
+  const receivedUrl = await received.locator("img").getAttribute("src");
+  await b.locator("#image-file").setInputFiles(imageFile);
+  await expect(a.locator("button.image-bubble")).toHaveAttribute("aria-pressed", "false");
+  await a.locator("#image-file").setInputFiles({ name: "bad.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg/>") });
+  await expect(a.locator("#image-note")).toHaveText("Choose a JPG, PNG or WebP image.");
+  await a.locator("#image-file").setInputFiles({ name: "broken.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
+  await expect(a.locator("#image-note")).toHaveText("That image could not be opened.");
+  await a.locator("#image-file").setInputFiles({ name: "large.jpg", mimeType: "image/jpeg", buffer: Buffer.alloc(10 * 1024 * 1024 + 1) });
+  await expect(a.locator("#image-note")).toHaveText("Choose an image smaller than 10 MB.");
+  await expect(b.locator("button.image-bubble")).toHaveCount(1);
+  expect(clients.flatMap(client => client.frames).some(frame => frame.includes("GPS_PRIVATE_TEST_METADATA") || frame.includes("private-filename"))).toBe(false);
+  console.log("PASS bidirectional chunked P2P images; blurred until click/keyboard reveal; resize, metadata stripping, type/size rejection and narrow layout");
   expect(
     clients
       .flatMap((v) => v.frames)
@@ -138,6 +225,7 @@ try {
     )
     .toBeGreaterThan(0);
   await connected(a, b);
+  await expect(b.locator("button.image-bubble")).toHaveAttribute("aria-pressed", "true");
   await a.locator("#message").fill("Same peer after transport reconnect.");
   await a.locator("#composer").press("Enter");
   await expect(b.locator(".bubble").last()).toHaveText(
@@ -191,6 +279,7 @@ try {
   await expect(a.locator(".bubble")).toHaveCount(0);
   await expect(b.locator("#message")).toBeDisabled();
   await expect(b.locator(".bubble")).toHaveCount(0);
+  expect(await b.evaluate(async url => { try { await fetch(url); return true; } catch { return false; } }, receivedUrl)).toBe(false);
   await shot(b, "05-left");
   await c.locator("#start").click();
   await connected(a, c);
@@ -221,6 +310,9 @@ try {
   console.log(
     "PASS gender-only matching, mutual preferences, no inferred gender for blank client",
   );
+  for (const client of clients)
+    expect(client.urls.some(url => /\/models\/|\/wasm\/|\/embedding-|\/ort-wasm/.test(url))).toBe(false);
+  console.log("PASS blank-topic and gender-only clients make no model, embedding-worker or WASM requests");
 
   const topics = [
     "hiking in the mountains",
@@ -229,6 +321,18 @@ try {
   ];
   for (let i = 0; i < 3; i++)
     await preferences(clients[i].page, { topic: topics[i] });
+  await a.locator("#topic").press("Enter");
+  await a.locator("#topic").fill("classical piano");
+  await a.locator("#topic").press(",");
+  await a.locator("#topic").fill("hiking in the mountains");
+  await a.locator("#topic").press("Enter");
+  await expect(a.locator(".topic-tag")).toHaveCount(2);
+  await a.locator("#topic").fill("temporary interest");
+  await a.locator("#topic").press("Enter");
+  await a.getByRole("button", { name: "Remove topic temporary interest" }).click();
+  await c.locator("#topic").fill("trekking along alpine trails, astronomy,");
+  await expect(c.locator(".topic-tag")).toHaveCount(2);
+  await shot(a, "15-multiple-topics");
   await a.locator("#start").click();
   await shot(a, "10-topic-loading");
   await expect(a.locator("#status")).toHaveText("Finding someone…", {
@@ -245,10 +349,10 @@ try {
   const vectors = clients.map(
     (client) =>
       client.frames.map((f) => JSON.parse(f)).findLast((f) => f.type === "join")
-        .vector,
+        .vectors,
   );
-  const related = similarity(vectors[0], vectors[2]);
-  const unrelated = similarity(vectors[0], vectors[1]);
+  const related = similarity(vectors[0][0], vectors[2][0]);
+  const unrelated = similarity(vectors[0][0], vectors[1][0]);
   expect(related).toBeGreaterThanOrEqual(0.42);
   expect(unrelated).toBeLessThan(0.42);
   expect(
@@ -275,12 +379,14 @@ try {
     expect(await client.page.evaluate(() => indexedDB.databases())).toEqual([]);
     expect(await client.page.evaluate(() => caches.keys())).toEqual([]);
     await expect(client.page.locator("#topic")).toHaveValue("");
+    await expect(client.page.locator(".topic-tag")).toHaveCount(0);
     await expect(client.page.locator("#gender")).toHaveValue("");
     await expect(client.page.locator("#seeking")).toHaveValue("");
   }
   await a.setViewportSize({ width: 390, height: 844 });
   await shot(a, "07-narrow-home");
   await preferences(a);
+  await a.locator("#topic").fill("hiking, classical piano,");
   await shot(a, "08-narrow-preferences");
   await a.locator("#privacy-open").click();
   await shot(a, "11-narrow-privacy");

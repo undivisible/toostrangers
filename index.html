@@ -11,18 +11,18 @@
     <title>toostrangers</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   </head>
-  <body>
-    <header>
+  <body class="m-0 min-h-[100svh] flex flex-col" x-data="privacyDialog">
+    <header class="flex items-center justify-between">
       <a class="wordmark" href="/" aria-label="toostrangers home"
-        >too<span>strangers</span></a
+        ><b>too</b><span>strangers</span></a
       ><div class="header-meta">
         <span id="online" title="Connected tabs, not unique people. Updates live; stale connections expire within 105 seconds.">
           <span class="symbol" aria-hidden="true">group</span><span id="online-count">— online</span>
         </span>
-        <button id="privacy-open" class="quiet">Privacy</button>
+        <button id="privacy-open" class="quiet" x-on:click="openPrivacy">Privacy</button>
       </div>
     </header>
-    <main>
+    <main class="flex-1 grid place-items-center">
       <section id="home" aria-label="Start a conversation">
         <div class="encounter" aria-hidden="true"><i></i><i></i></div>
         <button id="start" class="primary">
@@ -31,14 +31,17 @@
         <details id="preferences">
           <summary>Preferences <span class="symbol" aria-hidden="true">add</span></summary>
           <div class="fields">
-            <label
-              >Topic <span>optional</span
-              ><input
+            <div class="topic-field">
+              <label for="topic">Topics <span>optional · Enter or comma</span></label>
+              <div id="topics" class="topic-tags"></div><input
                 id="topic"
-                maxlength="160"
+                maxlength="804"
                 placeholder="Any"
                 autocomplete="off"
-            /></label>
+                aria-label="Add a topic"
+                aria-describedby="topic-note"
+            /></div>
+            <p id="topic-note" class="field-note" role="status" hidden></p>
             <div class="gender-fields">
               <label
                 >I'm <span>optional</span
@@ -61,7 +64,7 @@
             </div>
           </div>
         </details>
-        <p class="consent">18+</p>
+        <p class="consent">18+ · Your peer may see your IP address.</p>
       </section>
       <section id="room" hidden aria-label="Conversation">
         <div class="room-top">
@@ -87,6 +90,10 @@
           ></div>
         </div>
         <form id="composer">
+          <input id="image-file" type="file" accept="image/jpeg,image/png,image/webp" hidden />
+          <button id="attach" type="button" aria-label="Send an image" title="Send an image" disabled>
+            <span class="symbol" aria-hidden="true">add_photo_alternate</span>
+          </button>
           <input
             id="message"
             placeholder="Message"
@@ -98,9 +105,10 @@
             <span class="symbol" aria-hidden="true">arrow_upward</span>
           </button>
         </form>
+        <p id="image-note" class="field-note" role="status" hidden></p>
       </section>
     </main>
-    <footer>
+    <footer class="flex items-center justify-end">
       <nav aria-label="Project">
         <a
           href="https://github.com/sponsors/undivisible"
@@ -115,10 +123,10 @@
         >
       </nav>
     </footer>
-    <dialog id="privacy">
+    <dialog id="privacy" x-ref="privacy" x-on:click="closeBackdrop">
       <div class="dialog-top">
         <h2>Privacy</h2>
-        <button id="privacy-close" aria-label="Close privacy information">
+        <button id="privacy-close" aria-label="Close privacy information" x-on:click="closePrivacy">
           <span class="symbol" aria-hidden="true">close</span>
         </button>
       </div>
@@ -127,6 +135,7 @@
         <li>
           Encrypted peer-to-peer messages. Leave or skip clears the chat.
         </li>
+        <li>Images stay peer-to-peer, with metadata stripped before sending. Received images are blurred until you click. Your peer can still save them.</li>
         <li>Your peer may see your IP address and can copy messages.</li>
         <li>
           Topics run on your device. Only temporary vectors and voluntary gender

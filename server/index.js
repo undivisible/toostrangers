@@ -46,7 +46,7 @@ export class Lobby extends DurableObject {
     };
     ws.addEventListener("message", (event) => {
       try {
-        if (typeof event.data !== "string" || event.data.length > 24_000)
+        if (typeof event.data !== "string" || event.data.length > 64_000)
           return ws.close(1008, "Invalid frame");
         const now = Date.now();
         if (now - windowStart > 10_000) {

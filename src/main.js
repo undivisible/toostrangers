@@ -1,10 +1,27 @@
+import "virtual:uno.css";
 import "./style.css";
+import Alpine from "@alpinejs/csp";
+import { prepareImage, sendImage, validImage, MAX_IMAGE_BYTES, IMAGE_CHUNK_BYTES } from "./images.js";
 
 const $ = (id) => document.getElementById(id);
+Alpine.data("privacyDialog", () => ({
+  openPrivacy() { this.$refs.privacy.showModal(); },
+  closePrivacy() { this.$refs.privacy.close(); },
+  closeBackdrop(event) {
+    const dialog = this.$refs.privacy;
+    if (event.target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
+    if (event.clientX < r.left || event.clientX > r.right ||
+        event.clientY < r.top || event.clientY > r.bottom) dialog.close();
+  },
+}));
+Alpine.start();
 const endpoint =
   import.meta.env.VITE_SIGNAL_URL ||
   "wss://toostrangers-signal.undivisible.workers.dev/connect";
 let session = null;
+const topics = [];
+const imageMessages = new Map();
 let presenceSocket, presenceHeartbeat, presenceRetry, presenceTimeout;
 let presenceSuspended = false;
 
@@ -59,6 +76,7 @@ function status(text, state = "idle") {
 function enableComposer(enabled) {
   $("message").disabled = !enabled;
   $("send").disabled = !enabled;
+  $("attach").disabled = !enabled || !!session?.sendingImage;
 }
 function clearSocketTimers(current) {
   clearInterval(current.heartbeat);
@@ -67,6 +85,8 @@ function clearSocketTimers(current) {
   current.retry = null;
 }
 function resetPeer(current) {
+  clearTimeout(current.imageTimeout);
+  current.incomingImage = null;
   clearTimeout(current.peerTimeout);
   clearTimeout(current.restartTimer);
   current.restartTimer = null;
@@ -99,8 +119,10 @@ function stop() {
     old.token = old.preferences = null;
   }
   enableComposer(false);
-  $("messages").replaceChildren();
+  for (const node of [...$("messages").children]) removeMessage(node);
   $("message").value = "";
+  $("image-file").value = "";
+  imageNote("");
 }
 function end(text) {
   stop();
@@ -115,10 +137,82 @@ function append(text, mine) {
   node.className = mine ? "bubble mine" : "bubble";
   node.textContent = text;
   node.setAttribute("aria-label", `${mine ? "You" : "Stranger"}: ${text}`);
+  appendMessage(node);
+}
+function removeMessage(node) {
+  const image = imageMessages.get(node);
+  if (image) {
+    image.element.onload = image.element.onerror = null;
+    image.element.removeAttribute("src");
+    URL.revokeObjectURL(image.url);
+    imageMessages.delete(node);
+  }
+  node.remove();
+}
+function appendMessage(node) {
   $("messages").append(node);
-  if ($("messages").children.length > 200)
-    $("messages").firstElementChild.remove();
+  while ($("messages").children.length > 200 ||
+      [...imageMessages.values()].reduce((sum, image) => sum + image.size, 0) > 8 * 1024 * 1024)
+    removeMessage($("messages").firstElementChild);
   $("messages").scrollTop = $("messages").scrollHeight;
+}
+function imageNote(text) {
+  $("image-note").textContent = text;
+  $("image-note").hidden = !text;
+}
+function appendImage(blob, mine) {
+  const node = document.createElement(mine ? "div" : "button");
+  node.className = `bubble image-bubble${mine ? " mine revealed" : ""}`;
+  const image = document.createElement("img");
+  image.alt = mine ? "Image you sent" : "";
+  const url = URL.createObjectURL(blob);
+  imageMessages.set(node, { url, size: blob.size, element: image });
+  node.append(image);
+  if (!mine) {
+    node.type = "button";
+    node.setAttribute("aria-label", "Reveal image from stranger");
+    node.setAttribute("aria-pressed", "false");
+    const cover = document.createElement("span");
+    cover.className = "image-cover";
+    const icon = document.createElement("span");
+    icon.className = "symbol";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = "visibility";
+    cover.append(icon, document.createTextNode("View image"));
+    node.append(cover);
+    node.onclick = () => {
+      const revealed = node.classList.toggle("revealed");
+      node.setAttribute("aria-pressed", String(revealed));
+      node.setAttribute("aria-label", revealed ? "Hide image from stranger" : "Reveal image from stranger");
+      image.alt = revealed ? "Image from stranger" : "";
+    };
+  }
+  image.onerror = () => {
+    removeMessage(node);
+    imageNote("That image could not be opened.");
+  };
+  image.onload = () => { $("messages").scrollTop = $("messages").scrollHeight; };
+  image.src = url;
+  appendMessage(node);
+}
+function receiveImage(current, data) {
+  if (data.byteLength <= 8 || data.byteLength > IMAGE_CHUNK_BYTES + 8) return;
+  const header = new DataView(data);
+  const size = header.getUint32(0), offset = header.getUint32(4);
+  if (size < 12 || size > MAX_IMAGE_BYTES || offset + data.byteLength - 8 > size) return;
+  if (offset === 0) current.incomingImage = { bytes: new Uint8Array(size), offset: 0 };
+  const incoming = current.incomingImage;
+  clearTimeout(current.imageTimeout);
+  if (!incoming || incoming.bytes.length !== size || incoming.offset !== offset) {
+    current.incomingImage = null;
+    return;
+  }
+  incoming.bytes.set(new Uint8Array(data, 8), offset);
+  incoming.offset += data.byteLength - 8;
+  if (incoming.offset === size) {
+    current.incomingImage = null;
+    if (validImage(incoming.bytes)) appendImage(new Blob([incoming.bytes], { type: "image/jpeg" }), false);
+  } else current.imageTimeout = setTimeout(() => { current.incomingImage = null; }, 15_000);
 }
 function restartPeer(current) {
   if (session !== current || current.suspended || current.restartTimer) return;
@@ -131,6 +225,7 @@ function restartPeer(current) {
 }
 function attachChannel(current, channel) {
   current.channel = channel;
+  channel.binaryType = "arraybuffer";
   channel.onopen = () => {
     if (session !== current || current.channel !== channel) return;
     clearTimeout(current.peerTimeout);
@@ -141,13 +236,9 @@ function attachChannel(current, channel) {
     $("message").focus();
   };
   channel.onmessage = ({ data }) => {
-    if (
-      session === current &&
-      current.channel === channel &&
-      typeof data === "string" &&
-      data.length <= 4000
-    )
-      append(data, false);
+    if (session !== current || current.channel !== channel) return;
+    if (typeof data === "string" && data.length <= 4000) append(data, false);
+    else if (data instanceof ArrayBuffer) receiveImage(current, data);
   };
   channel.onclose = channel.onerror = () => restartPeer(current);
 }
@@ -305,6 +396,8 @@ function connect(current) {
 }
 
 async function start() {
+  if (!addTopics($("topic").value)) return;
+  $("topic").value = "";
   stop();
   $("home").hidden = true;
   $("room").hidden = false;
@@ -321,15 +414,15 @@ async function start() {
   };
   session = current;
   status("Finding someone…", "waiting");
-  const topic = $("topic").value.trim();
-  let vector = null;
-  if (topic) {
+  const selectedTopics = [...topics];
+  let vectors = [];
+  if (selectedTopics.length) {
     status("Loading topic model…", "loading");
     $("load-detail").textContent = "Loading topic model";
     $("load-fill").style.setProperty("--progress", 0);
     $("load-fill").style.transform = "scaleX(0)";
     try {
-      vector = await new Promise((resolve, reject) => {
+      vectors = await new Promise((resolve, reject) => {
         const worker = new Worker(new URL("./embedding.js", import.meta.url), {
           type: "module",
         });
@@ -353,14 +446,14 @@ async function start() {
           worker.terminate();
           data.error
             ? reject(new Error("Topic unavailable"))
-            : resolve(data.vector);
+            : resolve(data.vectors);
         };
         worker.onerror = () => {
           clearTimeout(current.modelTimeout);
           worker.terminate();
           reject(new Error("Topic unavailable"));
         };
-        worker.postMessage(topic);
+        worker.postMessage(selectedTopics);
       });
     } catch {
       if (session === current) end("Topic unavailable. Leave to change it.");
@@ -371,7 +464,7 @@ async function start() {
   current.preferences = {
     gender: $("gender").value,
     seeking: $("seeking").value,
-    vector,
+    vectors,
   };
   status("Finding someone…", "waiting");
   connect(current);
@@ -382,12 +475,90 @@ $("skip").onclick = start;
 $("leave").onclick = () => {
   stop();
   $("topic").value = "";
+  topics.length = 0;
+  renderTopics();
   $("gender").value = "";
   $("seeking").value = "";
   $("preferences").open = false;
   $("room").hidden = true;
   $("home").hidden = false;
   $("start").focus();
+};
+function renderTopics() {
+  $("topics").replaceChildren();
+  for (const topic of topics) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "topic-tag";
+    chip.setAttribute("aria-label", `Remove topic ${topic}`);
+    const text = document.createElement("span");
+    text.textContent = topic;
+    const icon = document.createElement("span");
+    icon.className = "symbol";
+    icon.textContent = "close";
+    icon.setAttribute("aria-hidden", "true");
+    chip.append(text, icon);
+    chip.onclick = () => {
+      topics.splice(topics.indexOf(topic), 1);
+      renderTopics();
+      $("topic-note").hidden = true;
+      $("topic").focus();
+    };
+    $("topics").append(chip);
+  }
+  $("topic").placeholder = topics.length ? "Add a topic" : "Any";
+  $("topic-note").hidden = true;
+}
+function addTopics(value) {
+  const additions = value.split(",").map((topic) => topic.trim()).filter(Boolean);
+  const next = [...topics];
+  for (const topic of additions)
+    if (!next.some((existing) => existing.toLowerCase() === topic.toLowerCase())) next.push(topic);
+  if (next.length > 5 || next.some((topic) => topic.length > 160)) {
+    $("topic-note").textContent = "Up to 5 topics, 160 characters each.";
+    $("topic-note").hidden = false;
+    $("topic").focus();
+    return false;
+  }
+  topics.splice(0, topics.length, ...next);
+  renderTopics();
+  return true;
+}
+$("topic").onkeydown = (event) => {
+  if (event.isComposing || !["Enter", ","].includes(event.key)) return;
+  event.preventDefault();
+  if (addTopics($("topic").value)) $("topic").value = "";
+};
+$("topic").oninput = (event) => {
+  if (event.isComposing || !$("topic").value.includes(",")) return;
+  const parts = $("topic").value.split(",");
+  const remainder = parts.pop();
+  if (addTopics(parts.join(","))) $("topic").value = remainder;
+};
+$("attach").onclick = () => $("image-file").click();
+$("image-file").onchange = async () => {
+  const file = $("image-file").files[0];
+  $("image-file").value = "";
+  const current = session, channel = current?.channel;
+  if (!file || channel?.readyState !== "open" || current.sendingImage) return;
+  current.sendingImage = true;
+  $("attach").disabled = true;
+  imageNote("Preparing image…");
+  try {
+    const blob = await prepareImage(file);
+    if (session !== current || current.channel !== channel) return;
+    imageNote("Sending image…");
+    await sendImage(channel, blob);
+    if (session === current && current.channel === channel) {
+      appendImage(blob, true);
+      imageNote("");
+    }
+  } catch (error) {
+    if (session === current) imageNote(error.message || "Image could not be sent.");
+  } finally {
+    current.sendingImage = false;
+    if (session === current) $("attach").disabled = $("message").disabled;
+  }
 };
 $("composer").onsubmit = (event) => {
   event.preventDefault();
@@ -400,20 +571,6 @@ $("composer").onsubmit = (event) => {
     $("message").value = "";
   } catch {
     restartPeer(session);
-  }
-};
-$("privacy-open").onclick = () => $("privacy").showModal();
-$("privacy-close").onclick = () => $("privacy").close();
-$("privacy").onclick = (event) => {
-  if (event.target === $("privacy")) {
-    const r = $("privacy").getBoundingClientRect();
-    if (
-      event.clientX < r.left ||
-      event.clientX > r.right ||
-      event.clientY < r.top ||
-      event.clientY > r.bottom
-    )
-      $("privacy").close();
   }
 };
 window.addEventListener("pagehide", () => {

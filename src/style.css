@@ -41,11 +41,8 @@
 * {
   box-sizing: border-box;
 }
-body {
-  margin: 0;
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
+[hidden] {
+  display: none !important;
 }
 button,
 input,
@@ -89,9 +86,6 @@ select:focus-visible {
 }
 header,
 footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   padding: 30px 40px;
 }
 .wordmark {
@@ -102,6 +96,21 @@ footer {
 .wordmark span {
   font-weight: 400;
   color: #999;
+  display: inline-block;
+  transition: transform 200ms var(--ease-out), color 200ms ease;
+}
+.wordmark b {
+  display: inline-block;
+  transition: transform 200ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .wordmark:hover b {
+    transform: translateY(-2px) rotate(-4deg);
+  }
+  .wordmark:hover span {
+    transform: translateX(3px);
+    color: #eee;
+  }
 }
 .header-meta,
 #online {
@@ -135,9 +144,6 @@ footer {
   transform: scale(0.97);
 }
 main {
-  flex: 1;
-  display: grid;
-  place-items: center;
   padding: 30px 24px;
 }
 #home {
@@ -259,6 +265,45 @@ select {
   gap: 14px;
   margin-top: 24px;
 }
+.topic-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+.topic-tags:empty {
+  display: none;
+}
+.topic-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid #333;
+  border-radius: 4px;
+  background: #121212;
+  max-width: 100%;
+  text-align: left;
+  font-size: 12px;
+  color: #ccc;
+}
+.topic-tag > span:first-child {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.topic-tag .symbol {
+  font-size: 15px;
+  color: #888;
+}
+.topic-tag:hover .symbol {
+  color: #eee;
+}
+.field-note {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 10px 0 0;
+  color: #aaa;
+}
 .consent {
   font-size: 11px;
   color: #888;
@@ -270,7 +315,6 @@ footer {
   padding-top: 16px;
   padding-bottom: 25px;
   gap: 18px;
-  justify-content: flex-end;
 }
 footer nav {
   display: flex;
@@ -428,6 +472,53 @@ dialog > a .symbol {
   color: #111;
   border-radius: 12px 2px 12px 12px;
 }
+.image-bubble {
+  position: relative;
+  overflow: hidden;
+  width: min(320px, 82%);
+  min-height: 120px;
+  padding: 0;
+  background: #111;
+  border: 1px solid #292929;
+  display: grid;
+  align-items: center;
+  flex-shrink: 0;
+}
+.image-bubble.mine {
+  background: #111;
+}
+.image-bubble img {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  filter: blur(24px);
+  transform: scale(1.08);
+  transition: filter 200ms ease, transform 250ms var(--ease-out);
+}
+.image-cover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  background: #0008;
+  color: #eee;
+  font-size: 13px;
+  transition: opacity 150ms ease;
+}
+.image-cover .symbol {
+  font-size: 24px;
+}
+.image-bubble.revealed img {
+  filter: none;
+  transform: scale(1);
+}
+.image-bubble.revealed .image-cover {
+  opacity: 0;
+}
 #composer {
   display: flex;
   align-items: center;
@@ -441,6 +532,18 @@ dialog > a .symbol {
   background: none;
   padding: 15px;
   font-size: 15px;
+}
+#attach {
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  margin-left: 6px;
+  color: #bbb;
+  display: grid;
+  place-items: center;
+}
+#attach .symbol {
+  font-size: 23px;
 }
 #message:focus-visible {
   outline-offset: -3px;

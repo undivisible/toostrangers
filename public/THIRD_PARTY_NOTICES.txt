@@ -1,5 +1,15 @@
 toostrangers third-party notices
 
+Alpine.js CSP 3.17.6
+Copyright Caleb Porzio and contributors. Licensed under the MIT License.
+https://github.com/alpinejs/alpine
+See /licenses/Alpine-MIT.txt.
+
+Vue Reactivity (bundled by Alpine.js)
+Copyright (c) 2018-present, Yuxi (Evan) You and Vue contributors.
+Licensed under the MIT License. See /licenses/Vue-MIT.txt.
+https://github.com/vuejs/core
+
 Material Symbols Rounded
 Copyright Google LLC. Licensed under Apache License 2.0.
 Self-hosted static subset from Google Fonts (v392).

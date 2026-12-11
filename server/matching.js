@@ -9,19 +9,14 @@ export function parsePreferences(data) {
     !GENDERS.includes(data.seeking)
   )
     return null;
-  const v = data.vector;
-  if (
-    v !== null &&
-    (!Array.isArray(v) ||
-      v.length !== 384 ||
-      !v.every(
-        (n) => typeof n === "number" && Number.isFinite(n) && Math.abs(n) <= 1,
-      ))
-  )
+  // Pages already open before this release may still send a single topic.
+  const vectors = data.vectors ?? (data.vector === null ? [] : [data.vector]);
+  if (!Array.isArray(vectors) || vectors.length > 5 || vectors.some((v) =>
+    !Array.isArray(v) || v.length !== 384 ||
+    !v.every((n) => typeof n === "number" && Number.isFinite(n) && Math.abs(n) <= 1) ||
+    Math.abs(v.reduce((s, n) => s + n * n, 0) - 1) > 0.02))
     return null;
-  if (v !== null && Math.abs(v.reduce((s, n) => s + n * n, 0) - 1) > 0.02)
-    return null;
-  return { gender: data.gender, seeking: data.seeking, vector: v };
+  return { gender: data.gender, seeking: data.seeking, vectors };
 }
 
 export function similarity(a, b) {
@@ -34,8 +29,8 @@ export function score(a, b) {
     (b.seeking && b.seeking !== a.gender)
   )
     return -1;
-  if (a.vector && b.vector) {
-    const value = similarity(a.vector, b.vector);
+  if (a.vectors.length && b.vectors.length) {
+    const value = Math.max(...a.vectors.flatMap((v) => b.vectors.map((w) => similarity(v, w))));
     return value >= TOPIC_THRESHOLD ? value : -1;
   }
   // A blank topic is a deliberate wildcard, independent of gender preferences.

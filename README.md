@@ -1,15 +1,25 @@
 # toostrangers
 
-Anonymous, one-tap, peer-to-peer text chat. Black, quiet, no signup.
+Anonymous, one-tap, peer-to-peer text and image chat. Black, quiet, no signup.
 
 - Site: https://toostrangers.pages.dev
 - Signaling health: https://toostrangers-signal.undivisible.workers.dev/health
+
+## Stack
+
+Vite builds static Cloudflare Pages assets. UnoCSS generates layout utilities at build time; no runtime CSS engine or CDN is used. Bundled Alpine.js (`@alpinejs/csp`) controls the privacy dialog without requiring `unsafe-eval`. Chat and images use native WebRTC data channels. A separate Cloudflare Worker routes queueing, presence, and signaling to a Durable Object whose state exists only in RAM. Transformers.js loads a self-hosted model only after someone supplies a topic. All runtime HTTP assets come from the site's own origin.
 
 ## Matching
 
 Gender, preferred gender, and topic are independently optional. Blank topics are wildcards; blank gender is undisclosed, never inferred. A requested gender only matches someone who voluntarily selected that gender, and both people's requests must agree. Leave everything blank for random matching.
 
-Topics use normalized 384-dimensional embeddings from `all-MiniLM-L6-v2`, running in a dedicated browser worker with Transformers.js and ONNX Runtime. Model, tokenizer, WASM, and application assets are served from this site's origin. No inference API receives topic text. The server ranks compatible waiting clients by cosine similarity, with a 0.42 minimum when both supply topics. It never silently broadens dissimilar topics. Matching is approximate, English-oriented, not an intent or identity classifier. A topic vector is still sensitive data.
+Add up to five topics with Enter or comma; each can contain 160 characters. Remove a tag to remove that interest. Topics use normalized 384-dimensional embeddings from `all-MiniLM-L6-v2`, running in a dedicated browser worker with Transformers.js and ONNX Runtime. Each topic gets its own vector. The server uses the best pairwise cosine similarity, with a 0.42 minimum when both people supply topics, so one shared interest can match without averaging unrelated interests together. Blank topics remain wildcards. It never silently broadens dissimilar topics. Matching is approximate, English-oriented, not an intent or identity classifier. Vectors are sensitive data and are discarded on matching, cancellation or expiry. Model, tokenizer, WASM, and application assets are self-hosted. Blank-topic clients load none of the model, inference worker or WASM. No inference API receives topic text.
+
+## Images
+
+JPG, PNG and WebP files up to 10 MiB are decoded and re-encoded locally as JPEG, at most 1,600 pixels on either side and 512 KiB. Rasterization drops original metadata and filenames before transmission. Images travel in binary frames no larger than 16 KiB over the existing encrypted peer-to-peer channel, with backpressure. They never enter signaling frames or a server upload endpoint. Received images start blurred and reveal only on click or keyboard activation; click again to hide them. This is a viewing precaution, not access control: the recipient already has the bytes and can save them.
+
+Images use temporary object URLs in browser RAM, revoked on chat clearing or eviction. The transcript holds at most 200 messages and 8 MiB of encoded images; incomplete incoming transfers are capped at 512 KiB and expire after 15 seconds. Connection replacement discards partial transfers. A preparation/transfer interrupted by skip or leave cannot append an image to the next conversation. There is no image moderation or content classifier.
 
 ## Privacy contract
 
@@ -26,7 +36,7 @@ The application retains no chat or matching history. This is **application-level
 | Logs and analytics                            | No app logging or analytics SDK. Worker observability, invocation logs, traces, and Logpush are explicitly disabled in deployment configuration.                                                                                                                                                                                                                       |
 | Expiry                                        | Maximum 30-minute session lifetime. An established pair remains reserved through a connection drop until either peer leaves or the session expires. Unmatched sockets have a two-minute reconnect grace period. Silent half-open sockets are detected within 105 seconds of their last frame. Explicit leave closes both members of a pair immediately when connected. |
 
-The Durable Object uses ordinary (non-hibernating) sockets and an in-memory Map. It never serializes socket attachments or preferences to durable storage. The SQLite namespace is required by Cloudflare's free-plan object provisioning; application code never opens or writes the database. Eviction/restarts lose the lobby instead of recovering history.
+The Durable Object uses ordinary (non-hibernating) sockets and an in-memory Map. It never serializes socket attachments or preferences to durable storage. The SQLite namespace is required by Cloudflare's free-plan object provisioning; application code never opens or writes the database. Eviction/restarts lose the lobby instead of recovering history. Clients reconnect, treat a lost ticket as expired, clear the transcript and allow a fresh match with Skip. They do not silently restore or rematch an old peer after coordinator state has been lost.
 
 The online number counts connected tabs, not unique people. Each page opens an anonymous presence socket with no ticket, ID, fingerprint, or preferences. Only the current aggregate is broadcast; no count history is saved. Closing or navigating away removes a tab, while silent half-open connections expire within 105 seconds. An unavailable count shows “— online” rather than a fabricated number. Presence is independent of matching and never changes a peer. Material Symbols are self-hosted; the browser does not contact Google Fonts.
 
@@ -38,7 +48,7 @@ Switching tabs does not end a pair. A brief signaling drop resumes the same peer
 
 Cloudflare documents that Workers Logs is enabled by default for new Workers; this project explicitly opts out: https://developers.cloudflare.com/workers/observability/logs/workers-logs/. In-memory object state is transient: https://developers.cloudflare.com/durable-objects/reference/in-memory-state/.
 
-IP anonymity is not provided. Direct WebRTC may disclose your IP to your peer. There is no TURN relay, so restrictive NATs, firewalls, or blocked UDP can prevent connections. No claim of cross-network reliability follows from same-network browser tests. Browsers, extensions, OS memory, screenshots, network providers, and the peer are outside this application's retention controls. Memory deletion means dropping application references, not cryptographic RAM erasure.
+IP anonymity is not provided. The start screen discloses direct peer IP exposure before connecting. Direct WebRTC may disclose your IP to your peer. There is no TURN relay or verified TURN logging policy, so restrictive NATs, firewalls, or blocked UDP can prevent connections. No claim of cross-network reliability follows from same-network browser tests. Browsers, extensions, OS memory, screenshots, network providers, and the peer are outside this application's retention controls. Memory deletion means dropping application references, not cryptographic RAM erasure.
 
 This is for adults only. There is no age/identity verification, server-side message moderation, stored reporting, ban history, or durable abuse prevention. Do not share personal information. Leave immediately when uncomfortable. The lobby caps matching sessions at 500 and presence sockets at 1,000, and rate-limits frames per connection, but anonymous clients can still abuse capacity. This is a small deployment, not a proven large-scale service.
 
@@ -65,7 +75,7 @@ bun run test:e2e
 TEST_URL=https://toostrangers.pages.dev bun run test:e2e
 ```
 
-The browser script launches three independent Chromium processes with BFCache enabled. It checks blank matching, bidirectional messages, safe text rendering, dropped-socket recovery with the same peer, actual away/back navigation, leave/skip/rematch, mutual voluntary gender matching, topic-only paraphrases versus an unrelated topic, absence of topic/chat text from signaling, empty persistent browser stores, preference clearing, and a 390px layout. `CHROME` can specify the executable. `REVIEW_DIR` optionally saves screenshots. Synthetic test messages exist only in the test process and optional screenshots. Use a production static preview to test local BFCache; Vite's development WebSocket can interfere with page caching.
+The browser script launches three independent Chromium processes with BFCache enabled. It checks blank matching, bidirectional messages, safe text rendering, dropped-socket recovery with the same peer, actual away/back navigation, leave/skip/rematch, mutual voluntary gender matching, multi-topic tags and paraphrases versus an unrelated topic, absence of raw topic/chat text from signaling, lazy model loading, empty persistent browser stores, preference clearing, and a 390px layout. Image checks cover bidirectional chunked delivery, blur/reveal/hide, keyboard activation, size/type rejection, resizing, metadata removal, reconnect survival and object URL revocation on skip. `CHROME` can specify the executable. `REVIEW_DIR` optionally saves screenshots. Synthetic test messages exist only in the test process and optional screenshots. Use a production static preview to test local BFCache; Vite's development WebSocket can interfere with page caching.
 
 ## Deploy
 
@@ -79,6 +89,8 @@ CLOUDFLARE_ACCOUNT_ID=fc62a6e6528bec6d3d81c3bf8967ceeb WRANGLER_SEND_METRICS=fal
 ```
 
 Deployments are direct uploads, not an automatic GitHub integration. Inspect settings after deployment and run the browser test against the production URL. Roll back Pages to the previous production deployment in its dashboard; use `wrangler rollback` for a previous Worker version. A rollback/restart may interrupt active sessions, by design.
+
+Cloudflare can keep an active Durable Object on its old code for up to five minutes after the Worker deployment completes. For matching-protocol changes, deploy the signaling Worker first and verify that its live WebSocket accepts the new request before publishing Pages. An uploaded Worker version alone does not verify that the running lobby has adopted it. See [Durable Objects code updates](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/).
 
 The Pages command includes `--force` to keep this an actual Pages deployment; newer Wrangler versions otherwise redirect the command to Workers.
 
