@@ -222,6 +222,17 @@ export class Lobby extends DurableObject {
     if (!best) return this.send(entry, { type: "waiting" });
     entry.peer = best;
     best.peer = entry;
+    const matchedBy = [];
+    if (bestScore > 0) matchedBy.push("topic");
+    if (entry.preferences.seeking || best.preferences.seeking) matchedBy.push("gender");
+    if (entry.preferences.countries.length || best.preferences.countries.length) matchedBy.push("country");
+    for (const client of [entry, best]) {
+      client.details = {
+        gender: client.peer.preferences.shareProfile ? client.peer.preferences.gender : "",
+        country: client.peer.preferences.shareProfile ? client.peer.preferences.country : "",
+        matchedBy,
+      };
+    }
     entry.preferences = null;
     best.preferences = null;
     this.restart(entry);
@@ -234,8 +245,8 @@ export class Lobby extends DurableObject {
     entry.restartAt = peer.restartAt = Date.now();
     // A round prevents late candidates from a replaced connection affecting its successor.
     entry.round = peer.round = crypto.randomUUID();
-    this.send(peer, { type: "matched", initiator: true, round: peer.round });
-    this.send(entry, { type: "matched", initiator: false, round: entry.round });
+    this.send(peer, { type: "matched", initiator: true, round: peer.round, peer: peer.details });
+    this.send(entry, { type: "matched", initiator: false, round: entry.round, peer: entry.details });
   }
 
   send(entry, data) {
@@ -252,6 +263,7 @@ export class Lobby extends DurableObject {
     clearTimeout(entry.grace);
     clearInterval(entry.heartbeat);
     entry.preferences = null;
+    entry.details = null;
     const peer = entry.peer;
     entry.peer = null;
     if (peer) {

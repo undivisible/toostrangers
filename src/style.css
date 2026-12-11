@@ -258,8 +258,10 @@ input::placeholder {
 }
 select {
   appearance: auto;
+  outline-offset: -3px;
 }
-.gender-fields {
+.gender-fields,
+.country-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 14px;
@@ -274,7 +276,8 @@ select {
 .topic-tags:empty {
   display: none;
 }
-.topic-tag {
+.topic-tag,
+.country-tag {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -287,15 +290,18 @@ select {
   font-size: 12px;
   color: #ccc;
 }
-.topic-tag > span:first-child {
+.topic-tag > span:first-child,
+.country-tag > span:first-child {
   overflow-wrap: anywhere;
   min-width: 0;
 }
-.topic-tag .symbol {
+.topic-tag .symbol,
+.country-tag .symbol {
   font-size: 15px;
   color: #888;
 }
-.topic-tag:hover .symbol {
+.topic-tag:hover .symbol,
+.country-tag:hover .symbol {
   color: #eee;
 }
 .field-note {
@@ -361,6 +367,20 @@ dialog > a .symbol {
 .room-top > div {
   display: flex;
   white-space: nowrap;
+}
+#peer-info {
+  padding: 16px 0 0;
+  line-height: 1.5;
+}
+#peer-profile {
+  margin: 0;
+  font-size: 14px;
+  color: #ddd;
+}
+#match-reason {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: #999;
 }
 #conversation {
   flex: 1;

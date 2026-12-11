@@ -2,6 +2,7 @@ import "virtual:uno.css";
 import "./style.css";
 import Alpine from "@alpinejs/csp";
 import { prepareImage, sendImage, validImage, MAX_IMAGE_BYTES, IMAGE_CHUNK_BYTES } from "./images.js";
+import { COUNTRY_CODES } from "../shared/countries.js";
 
 const $ = (id) => document.getElementById(id);
 Alpine.data("privacyDialog", () => ({
@@ -21,6 +22,13 @@ const endpoint =
   "wss://toostrangers-signal.undivisible.workers.dev/connect";
 let session = null;
 const topics = [];
+const countries = [];
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+const countryNames = new Map(COUNTRY_CODES.map(code => [code, regionNames.of(code)]));
+for (const [code, name] of [...countryNames].sort((a, b) => a[1].localeCompare(b[1]))) {
+  $("country").add(new Option(name, code));
+  $("country-filter").add(new Option(name, code));
+}
 const imageMessages = new Map();
 let presenceSocket, presenceHeartbeat, presenceRetry, presenceTimeout;
 let presenceSuspended = false;
@@ -123,6 +131,8 @@ function stop() {
   $("message").value = "";
   $("image-file").value = "";
   imageNote("");
+  $("peer-info").hidden = true;
+  $("peer-profile").textContent = $("match-reason").textContent = "";
 }
 function end(text) {
   stop();
@@ -267,6 +277,14 @@ async function negotiate(current, data) {
     resetPeer(current);
     current.paired = true;
     current.round = data.round;
+    if (data.peer) {
+      const gender = { woman: "Woman", man: "Man", nonbinary: "Nonbinary" }[data.peer.gender] || "Gender not shared";
+      const country = countryNames.get(data.peer.country) || "Country not shared";
+      $("peer-profile").textContent = `${gender} · ${country}`;
+      const reasons = data.peer.matchedBy.filter(reason => ["topic", "gender", "country"].includes(reason));
+      $("match-reason").textContent = reasons.length ? `Matched by ${reasons.join(" · ")}` : "Random match";
+      $("peer-info").hidden = false;
+    }
     status("Connecting…", "connecting");
     const pc = new RTCPeerConnection({
       iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }],
@@ -464,6 +482,9 @@ async function start() {
   current.preferences = {
     gender: $("gender").value,
     seeking: $("seeking").value,
+    country: $("country").value,
+    countries: [...countries],
+    shareProfile: true,
     vectors,
   };
   status("Finding someone…", "waiting");
@@ -479,6 +500,9 @@ $("leave").onclick = () => {
   renderTopics();
   $("gender").value = "";
   $("seeking").value = "";
+  $("country").value = "";
+  countries.length = 0;
+  renderCountries();
   $("preferences").open = false;
   $("room").hidden = true;
   $("home").hidden = false;
@@ -487,28 +511,48 @@ $("leave").onclick = () => {
 function renderTopics() {
   $("topics").replaceChildren();
   for (const topic of topics) {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "topic-tag";
-    chip.setAttribute("aria-label", `Remove topic ${topic}`);
-    const text = document.createElement("span");
-    text.textContent = topic;
-    const icon = document.createElement("span");
-    icon.className = "symbol";
-    icon.textContent = "close";
-    icon.setAttribute("aria-hidden", "true");
-    chip.append(text, icon);
-    chip.onclick = () => {
+    $("topics").append(removableTag(topic, "topic", () => {
       topics.splice(topics.indexOf(topic), 1);
       renderTopics();
       $("topic-note").hidden = true;
       $("topic").focus();
-    };
-    $("topics").append(chip);
+    }));
   }
   $("topic").placeholder = topics.length ? "Add a topic" : "Any";
   $("topic-note").hidden = true;
 }
+function removableTag(label, kind, remove) {
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.className = `${kind}-tag`;
+  chip.setAttribute("aria-label", `Remove ${kind} ${label}`);
+  const text = document.createElement("span");
+  text.textContent = label;
+  const icon = document.createElement("span");
+  icon.className = "symbol";
+  icon.textContent = "close";
+  icon.setAttribute("aria-hidden", "true");
+  chip.append(text, icon);
+  chip.onclick = remove;
+  return chip;
+}
+function renderCountries() {
+  $("countries").replaceChildren();
+  for (const code of countries) {
+    $("countries").append(removableTag(countryNames.get(code), "country", () => {
+      countries.splice(countries.indexOf(code), 1);
+      renderCountries();
+      $("country-filter").focus();
+    }));
+  }
+  $("country-filter").options[0].text = countries.length ? "Add a country" : "Anywhere";
+  $("country-filter").value = "";
+}
+$("country-filter").onchange = () => {
+  const code = $("country-filter").value;
+  if (code && !countries.includes(code)) countries.push(code);
+  renderCountries();
+};
 function addTopics(value) {
   const additions = value.split(",").map((topic) => topic.trim()).filter(Boolean);
   const next = [...topics];

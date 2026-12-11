@@ -28,7 +28,7 @@ async function shot(page, name) {
 }
 async function preferences(
   page,
-  { topic = "", gender = "", seeking = "" } = {},
+  { topic = "", gender = "", seeking = "", country = "", countries = [] } = {},
 ) {
   if (!(await page.locator("#home").isVisible()))
     await page.locator("#leave").click();
@@ -37,6 +37,9 @@ async function preferences(
   await page.locator("#topic").fill(topic);
   await page.locator("#gender").selectOption(gender);
   await page.locator("#seeking").selectOption(seeking);
+  await page.locator("#country").selectOption(country);
+  for (const tag of await page.locator(".country-tag").all()) await tag.click();
+  for (const code of countries) await page.locator("#country-filter").selectOption(code);
 }
 async function connected(...pages) {
   for (const page of pages)
@@ -57,6 +60,7 @@ try {
     });
     await context.addInitScript(() => {
       window.testSockets = [];
+      window.testPeers = [];
       window.testChannels = [];
       window.testBinaryFrames = [];
       window.testReceivedBinary = [];
@@ -70,6 +74,7 @@ try {
       window.RTCPeerConnection = class extends NativePeer {
         constructor(...args) {
           super(...args);
+          window.testPeers.push(this);
           this.addEventListener("datachannel", ({ channel }) => captureChannel(channel));
         }
         createDataChannel(...args) {
@@ -107,7 +112,7 @@ try {
   }
   const [a, b, c] = clients.map((client) => client.page);
   await expect(a.locator("#start")).toHaveAccessibleName("Talk to a stranger");
-  await expect(a.locator(".consent")).toContainText("Your peer may see your IP address.");
+  await expect(a.locator(".consent")).toHaveText("18+");
   await expect(a.locator("footer")).not.toContainText("cryptocurrency");
   await expect(a.locator("#online-count")).toHaveText(/^[1-9]\d* online$/);
   // Other public visitors may already be online. Wait for all test clients before taking a baseline.
@@ -131,6 +136,7 @@ try {
   await shot(a, "01-home");
   await a.locator("#privacy-open").click();
   await expect(a.locator("#privacy")).toBeVisible();
+  await expect(a.locator("#privacy")).toContainText("Connections are direct. You and your peer may see each other’s IP address. We recommend using a VPN.");
   await expect(a.locator("#privacy li").last()).toHaveText("No cryptocurrency. No memecoins.");
   await expect(a.locator("#privacy li").first()).toHaveText("We don’t save your chats or track you.");
   await expect(a.locator("#privacy")).not.toContainText("Provider-wide");
@@ -142,6 +148,12 @@ try {
   await shot(a, "03-waiting");
   await b.locator("#start").click();
   await connected(a, b);
+  await expect(a.locator("#peer-profile")).toHaveText("Gender not shared · Country not shared");
+  await expect(a.locator("#match-reason")).toHaveText("Random match");
+  for (const page of [a, b]) {
+    expect(await page.evaluate(() => window.testPeers.at(-1).sctp.transport.state)).toBe("connected");
+    expect(await page.evaluate(() => window.testPeers.at(-1).sctp.transport.getRemoteCertificates().length)).toBeGreaterThan(0);
+  }
   const message = "<img src=x onerror=alert(1)> hello from independent A";
   await a.locator("#message").fill(message);
   await a.locator("#composer").press("Enter");
@@ -324,6 +336,9 @@ try {
   await c.locator("#start").click();
   await connected(a, c);
   await expect(b.locator("#message")).toBeDisabled();
+  await expect(a.locator("#peer-profile")).toHaveText("Man · Country not shared");
+  await expect(c.locator("#peer-profile")).toHaveText("Woman · Country not shared");
+  await expect(a.locator("#match-reason")).toHaveText("Matched by gender");
   for (const page of [a, b, c]) await page.locator("#leave").click();
   console.log(
     "PASS gender-only matching, mutual preferences, no inferred gender for blank client",
@@ -332,13 +347,53 @@ try {
     expect(client.urls.some(url => /\/models\/|\/wasm\/|\/embedding-|\/ort-wasm/.test(url))).toBe(false);
   console.log("PASS blank-topic and gender-only clients make no model, embedding-worker or WASM requests");
 
+  await preferences(a, { country: "AU", countries: ["NZ", "CA", "NZ", "JP"] });
+  await a.getByRole("button", { name: "Remove country Japan" }).click();
+  await expect(a.locator(".country-tag")).toHaveCount(2);
+  await shot(a, "16-country-preferences");
+  await preferences(b, { country: "US", countries: ["AU"] });
+  await preferences(c, { country: "NZ", countries: ["GB"] });
+  for (const page of [a, b, c]) await page.locator("#start").click();
+  for (const page of [a, b, c]) await expect(page.locator("#status")).toHaveText("Finding someone…");
+  await preferences(c, { country: "NZ", countries: ["AU"] });
+  await c.locator("#start").click();
+  await connected(a, c);
+  await expect(b.locator("#message")).toBeDisabled();
+  await expect(a.locator("#peer-profile")).toHaveText("Gender not shared · New Zealand");
+  await expect(c.locator("#peer-profile")).toHaveText("Gender not shared · Australia");
+  await expect(a.locator("#match-reason")).toHaveText("Matched by country");
+  const resumesBefore = clients[0].frames.map(frame => JSON.parse(frame)).filter(frame => frame.type === "resume").length;
+  await a.evaluate(() => window.testSockets.findLast(socket => socket.url.endsWith("/connect")).close());
+  await expect.poll(() => clients[0].frames.map(frame => JSON.parse(frame)).filter(frame => frame.type === "resume").length).toBeGreaterThan(resumesBefore);
+  await connected(a, c);
+  await expect(a.locator("#peer-profile")).toHaveText("Gender not shared · New Zealand");
+  await expect(a.locator("#match-reason")).toHaveText("Matched by country");
+  await shot(a, "17-country-match");
+  await a.setViewportSize({ width: 390, height: 844 });
+  await shot(a, "18-country-match-narrow");
+  expect(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await a.setViewportSize({ width: 1280, height: 800 });
+  await a.locator("#skip").click();
+  await expect(a.locator("#status")).toHaveText("Finding someone…");
+  await expect(a.locator("#peer-info")).toBeHidden();
+  const skippedJoin = clients[0].frames.map(frame => JSON.parse(frame)).findLast(frame => frame.type === "join");
+  expect(skippedJoin.country).toBe("AU");
+  expect(skippedJoin.countries).toEqual(["NZ", "CA"]);
+  for (const page of [a, b, c]) await page.locator("#leave").click();
+  console.log("PASS mutual optional multi-country filters; no inferred country; peer details survive reconnect, clear on skip/leave; narrow layout");
+  for (const client of clients)
+    expect(client.urls.some(url => /\/models\/|\/wasm\/|\/embedding-|\/ort-wasm/.test(url))).toBe(false);
+
   const topics = [
     "hiking in the mountains",
     "baking sourdough bread in my kitchen",
     "trekking along alpine trails",
   ];
   for (let i = 0; i < 3; i++)
-    await preferences(clients[i].page, { topic: topics[i] });
+    await preferences(clients[i].page, {
+      topic: topics[i], gender: i === 0 ? "woman" : "man", seeking: i === 0 ? "man" : "woman",
+      country: ["AU", "US", "NZ"][i], countries: i === 0 ? ["US", "NZ"] : ["AU"],
+    });
   await a.locator("#topic").press("Enter");
   await a.locator("#topic").fill("classical piano");
   await a.locator("#topic").press(",");
@@ -364,6 +419,9 @@ try {
   await c.locator("#start").click();
   await connected(a, c);
   await expect(b.locator("#message")).toBeDisabled();
+  await expect(a.locator("#peer-profile")).toHaveText("Man · New Zealand");
+  await expect(a.locator("#match-reason")).toHaveText("Matched by topic · gender · country");
+  await shot(a, "19-combined-match");
   const vectors = clients.map(
     (client) =>
       client.frames.map((f) => JSON.parse(f)).findLast((f) => f.type === "join")
@@ -379,7 +437,7 @@ try {
       .some((frame) => topics.some((topic) => frame.includes(topic))),
   ).toBe(false);
   console.log(
-    `PASS topic-only paraphrases: cosine=${related.toFixed(4)}; unrelated=${unrelated.toFixed(4)}; raw topic text absent from signaling`,
+    `PASS semantic paraphrases with gender/country filters: cosine=${related.toFixed(4)}; unrelated=${unrelated.toFixed(4)}; raw topic text absent from signaling`,
   );
   await a.locator("#message").fill("Different words. Same trail.");
   await a.locator("#composer").press("Enter");
@@ -400,6 +458,9 @@ try {
     await expect(client.page.locator(".topic-tag")).toHaveCount(0);
     await expect(client.page.locator("#gender")).toHaveValue("");
     await expect(client.page.locator("#seeking")).toHaveValue("");
+    await expect(client.page.locator("#country")).toHaveValue("");
+    await expect(client.page.locator(".country-tag")).toHaveCount(0);
+    await expect(client.page.locator("#peer-info")).toBeHidden();
   }
   await a.setViewportSize({ width: 390, height: 844 });
   await shot(a, "07-narrow-home");

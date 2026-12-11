@@ -62,9 +62,20 @@
                 </select></label
               >
             </div>
+            <div class="country-fields">
+              <label>I'm from <span>optional</span>
+                <select id="country"><option value="">Not shared</option></select>
+              </label>
+              <div>
+                <label for="country-filter">Meet in <span>optional</span></label>
+                <select id="country-filter"><option value="">Anywhere</option></select>
+                <div id="countries" class="topic-tags" aria-label="Countries to meet"></div>
+              </div>
+            </div>
+            <p class="field-note">Gender and country are self-reported and shared with your peer.</p>
           </div>
         </details>
-        <p class="consent">18+ · Your peer may see your IP address.</p>
+        <p class="consent">18+</p>
       </section>
       <section id="room" hidden aria-label="Conversation">
         <div class="room-top">
@@ -73,6 +84,10 @@
             <button id="skip" class="quiet">Skip <span class="symbol" aria-hidden="true">skip_next</span></button
             ><button id="leave" class="quiet">Leave <span class="symbol" aria-hidden="true">close</span></button>
           </div>
+        </div>
+        <div id="peer-info" hidden aria-label="About your match" title="Self-reported. Not verified.">
+          <p id="peer-profile"></p>
+          <p id="match-reason"></p>
         </div>
         <div id="conversation">
           <div id="room-state" aria-hidden="true">
@@ -133,17 +148,16 @@
       <ul>
         <li>We don’t save your chats or track you.</li>
         <li>
-          Encrypted peer-to-peer messages. Leave or skip clears the chat.
+          WebRTC encrypts messages and images between browsers. Peer identities aren't verified. Leave or skip clears the chat.
         </li>
         <li>Images stay peer-to-peer, with metadata stripped before sending. Received images are blurred until you click. Your peer can still save them.</li>
-        <li>Your peer may see your IP address and can copy messages.</li>
+        <li>Connections are direct. You and your peer may see each other’s IP address. We recommend using a VPN. Your peer can copy messages.</li>
         <li>
-          Topics run on your device. Only temporary vectors and voluntary gender
-          choices reach matching. No identity inference.
+          Topics run on your device. Only temporary vectors and chosen gender/country preferences reach matching. Gender and country are self-reported, shared with your peer, and never inferred or verified.
         </li>
         <li>
           Memory only. No cookies, persistent IDs, app analytics, or app logs.
-          Preferences dropped on pairing.
+          Topic vectors and filters are dropped on pairing. Shared gender, country and match reason stay in memory until the session ends.
         </li>
         <li>
           Pairs stay resumable until someone leaves or the 30-minute session
