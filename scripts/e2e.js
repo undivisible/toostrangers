@@ -462,7 +462,7 @@ try {
   await connected(a, c);
   await expect(a.locator("#match-reason")).toHaveText(`Matched by topic “${longTopic}” · country`);
   await a.setViewportSize({ width: 390, height: 844 });
-  expect(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect.poll(() => a.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await shot(a, "21-long-topic-match");
   await a.setViewportSize({ width: 1280, height: 800 });
   for (const page of [a, c]) await page.locator("#leave").click();
@@ -513,6 +513,12 @@ try {
       `Client ${i} status:`,
       await clients[i].page.locator("#status").textContent(),
     );
+    console.error(await clients[i].page.evaluate(() => ({
+      width: innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      matchReason: document.getElementById("match-reason").textContent,
+    })));
+    await shot(clients[i].page, `failure-${i}`);
   }
   throw error;
 } finally {
