@@ -5,9 +5,56 @@ const endpoint =
   import.meta.env.VITE_SIGNAL_URL ||
   "wss://toostrangers-signal.undivisible.workers.dev/connect";
 let session = null;
+let presenceSocket, presenceHeartbeat, presenceRetry, presenceTimeout;
+let presenceSuspended = false;
 
-function status(text) {
+function closePresence() {
+  clearInterval(presenceHeartbeat);
+  clearTimeout(presenceRetry);
+  clearTimeout(presenceTimeout);
+  const socket = presenceSocket;
+  presenceSocket = null;
+  socket?.close();
+  $("online-count").textContent = "— online";
+}
+function connectPresence() {
+  closePresence();
+  if (presenceSuspended) return;
+  const url = new URL(endpoint);
+  url.pathname = "/presence";
+  const socket = new WebSocket(url);
+  presenceSocket = socket;
+  presenceTimeout = setTimeout(() => socket.close(), 15_000);
+  socket.onopen = () => {
+    if (presenceSocket !== socket) return socket.close();
+    presenceHeartbeat = setInterval(() => {
+      if (socket.readyState === WebSocket.OPEN) socket.send('{"type":"ping"}');
+    }, 20_000);
+  };
+  socket.onmessage = ({ data }) => {
+    if (presenceSocket !== socket) return;
+    try {
+      const message = JSON.parse(data);
+      if (message.type !== "presence" || !Number.isInteger(message.count) || message.count < 1)
+        return;
+      $("online-count").textContent = `${message.count} online`;
+      clearTimeout(presenceTimeout);
+      presenceTimeout = setTimeout(() => socket.close(), 45_000);
+    } catch { /* Invalid presence data never becomes a displayed count. */ }
+  };
+  socket.onclose = () => {
+    if (presenceSocket !== socket) return;
+    closePresence();
+    if (!presenceSuspended) presenceRetry = setTimeout(connectPresence, 5000);
+  };
+  socket.onerror = () => socket.close();
+}
+connectPresence();
+
+function status(text, state = "idle") {
   $("status").textContent = text;
+  $("room").dataset.state = state;
+  $("model-loading").hidden = state !== "loading";
 }
 function enableComposer(enabled) {
   $("message").disabled = !enabled;
@@ -76,7 +123,7 @@ function append(text, mine) {
 function restartPeer(current) {
   if (session !== current || current.suspended || current.restartTimer) return;
   enableComposer(false);
-  status("Reconnecting…");
+  status("Reconnecting…", "reconnecting");
   current.restartTimer = setTimeout(() => {
     current.restartTimer = null;
     send(current, { type: "restart" });
@@ -89,7 +136,7 @@ function attachChannel(current, channel) {
     clearTimeout(current.peerTimeout);
     clearTimeout(current.restartTimer);
     current.restartTimer = null;
-    status("Connected");
+    status("Connected", "connected");
     enableComposer(true);
     $("message").focus();
   };
@@ -119,17 +166,17 @@ async function negotiate(current, data) {
       },
       Math.max(0, data.expires - Date.now()),
     );
-  } else if (data.type === "waiting") status("Finding someone…");
+  } else if (data.type === "waiting") status("Finding someone…", "waiting");
   else if (data.type === "paused") {
     resetPeer(current);
-    status("Reconnecting…");
+    status("Reconnecting…", "reconnecting");
   } else if (data.type === "expired" || data.type === "left")
     end(data.type === "left" ? "Disconnected" : "Session expired");
   else if (data.type === "matched") {
     resetPeer(current);
     current.paired = true;
     current.round = data.round;
-    status("Connecting…");
+    status("Connecting…", "connecting");
     const pc = new RTCPeerConnection({
       iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }],
     });
@@ -196,7 +243,7 @@ function reconnect(current) {
   if (session !== current || current.suspended || current.retry) return;
   clearSocketTimers(current);
   enableComposer(false);
-  status("Reconnecting…");
+  status("Reconnecting…", "reconnecting");
   current.retryDeadline ??= current.paired
     ? current.expires
     : Date.now() + 120_000;
@@ -273,11 +320,14 @@ async function start() {
     suspended: false,
   };
   session = current;
-  status("Finding someone…");
+  status("Finding someone…", "waiting");
   const topic = $("topic").value.trim();
   let vector = null;
   if (topic) {
-    status("Loading topic model…");
+    status("Loading topic model…", "loading");
+    $("load-detail").textContent = "Loading topic model";
+    $("load-fill").style.setProperty("--progress", 0);
+    $("load-fill").style.transform = "scaleX(0)";
     try {
       vector = await new Promise((resolve, reject) => {
         const worker = new Worker(new URL("./embedding.js", import.meta.url), {
@@ -289,6 +339,16 @@ async function start() {
           reject(new Error("Topic timeout"));
         }, 120_000);
         worker.onmessage = ({ data }) => {
+          if (session !== current) return;
+          if (typeof data.progress === "number") {
+            const progress = Math.max(0, Math.min(100, Math.round(data.progress)));
+            $("load-detail").textContent = progress === 100
+              ? "Reading your topic…"
+              : `Topic model · ${progress}%`;
+            $("load-fill").style.setProperty("--progress", progress / 100);
+            $("load-fill").style.transform = `scaleX(${progress / 100})`;
+            return;
+          }
           clearTimeout(current.modelTimeout);
           worker.terminate();
           data.error
@@ -313,7 +373,7 @@ async function start() {
     seeking: $("seeking").value,
     vector,
   };
-  status("Finding someone…");
+  status("Finding someone…", "waiting");
   connect(current);
 }
 
@@ -357,6 +417,8 @@ $("privacy").onclick = (event) => {
   }
 };
 window.addEventListener("pagehide", () => {
+  presenceSuspended = true;
+  closePresence();
   if (!session) return;
   session.suspended = true;
   clearSocketTimers(session);
@@ -365,12 +427,19 @@ window.addEventListener("pagehide", () => {
   session.ws?.close();
 });
 window.addEventListener("pageshow", (event) => {
+  if (event.persisted) {
+    presenceSuspended = false;
+    connectPresence();
+  }
   if (event.persisted && session) {
     session.suspended = false;
     connect(session);
   }
 });
 document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && !presenceSuspended &&
+      (!presenceSocket || presenceSocket.readyState === WebSocket.CLOSED))
+    connectPresence();
   if (document.visibilityState === "visible" && session && !session.suspended) {
     if (!session.ws || session.ws.readyState === WebSocket.CLOSED)
       connect(session);

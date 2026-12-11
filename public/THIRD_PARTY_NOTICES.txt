@@ -1,5 +1,11 @@
 toostrangers third-party notices
 
+Material Symbols Rounded
+Copyright Google LLC. Licensed under Apache License 2.0.
+Self-hosted static subset from Google Fonts (v392).
+https://github.com/google/material-design-icons
+See /licenses/Apache-2.0.txt.
+
 Transformers.js 3.8.1
 Copyright Hugging Face, Inc. Licensed under Apache License 2.0.
 https://github.com/huggingface/transformers.js

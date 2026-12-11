@@ -15,16 +15,21 @@
     <header>
       <a class="wordmark" href="/" aria-label="toostrangers home"
         >too<span>strangers</span></a
-      ><button id="privacy-open" class="quiet">Privacy</button>
+      ><div class="header-meta">
+        <span id="online" title="Connected tabs, not unique people. Updates live; stale connections expire within 105 seconds.">
+          <span class="symbol" aria-hidden="true">group</span><span id="online-count">— online</span>
+        </span>
+        <button id="privacy-open" class="quiet">Privacy</button>
+      </div>
     </header>
     <main>
       <section id="home" aria-label="Start a conversation">
         <div class="encounter" aria-hidden="true"><i></i><i></i></div>
         <button id="start" class="primary">
-          Chat <span aria-hidden="true">↗</span>
+          Talk to a stranger <span class="symbol" aria-hidden="true">arrow_outward</span>
         </button>
         <details id="preferences">
-          <summary>Preferences <span aria-hidden="true">+</span></summary>
+          <summary>Preferences <span class="symbol" aria-hidden="true">add</span></summary>
           <div class="fields">
             <label
               >Topic <span>optional</span
@@ -62,16 +67,25 @@
         <div class="room-top">
           <p id="status" role="status" aria-live="polite">Finding someone…</p>
           <div>
-            <button id="skip" class="quiet">Skip ↗</button
-            ><button id="leave" class="quiet">Leave ×</button>
+            <button id="skip" class="quiet">Skip <span class="symbol" aria-hidden="true">skip_next</span></button
+            ><button id="leave" class="quiet">Leave <span class="symbol" aria-hidden="true">close</span></button>
           </div>
         </div>
-        <div
-          id="messages"
-          role="log"
-          aria-live="polite"
-          aria-label="Messages"
-        ></div>
+        <div id="conversation">
+          <div id="room-state" aria-hidden="true">
+            <div class="encounter"><i></i><i></i></div>
+            <div id="model-loading" hidden>
+              <span id="load-detail">Loading topic model</span>
+              <div class="load-track"><i id="load-fill"></i></div>
+            </div>
+          </div>
+          <div
+            id="messages"
+            role="log"
+            aria-live="polite"
+            aria-label="Messages"
+          ></div>
+        </div>
         <form id="composer">
           <input
             id="message"
@@ -81,24 +95,23 @@
             autocomplete="off"
             disabled
           /><button id="send" type="submit" aria-label="Send message" disabled>
-            ↑
+            <span class="symbol" aria-hidden="true">arrow_upward</span>
           </button>
         </form>
       </section>
     </main>
     <footer>
-      <span>No cryptocurrency. No memecoins.</span>
       <nav aria-label="Project">
         <a
           href="https://github.com/sponsors/undivisible"
           target="_blank"
           rel="noreferrer"
-          >Sponsor ↗</a
+          >Sponsor <span class="symbol" aria-hidden="true">favorite</span></a
         ><a
           href="https://github.com/undivisible/toostrangers"
           target="_blank"
           rel="noreferrer"
-          >Source ↗</a
+          >Source <span class="symbol" aria-hidden="true">arrow_outward</span></a
         >
       </nav>
     </footer>
@@ -106,13 +119,13 @@
       <div class="dialog-top">
         <h2>Privacy</h2>
         <button id="privacy-close" aria-label="Close privacy information">
-          ×
+          <span class="symbol" aria-hidden="true">close</span>
         </button>
       </div>
       <ul>
+        <li>We don’t save your chats or track you.</li>
         <li>
-          Encrypted peer-to-peer chat. No saved messages. Leave or skip clears
-          chat.
+          Encrypted peer-to-peer messages. Leave or skip clears the chat.
         </li>
         <li>Your peer may see your IP address and can copy messages.</li>
         <li>
@@ -129,20 +142,16 @@
           cannot recover tickets.
         </li>
         <li>
-          <strong>Provider-wide zero retention is unverified.</strong>
-          Cloudflare processes metadata and adds network-error reporting.
-          Account-wide log exports could not be inspected.
-        </li>
-        <li>
           18+ only. No moderation or identity checks. Some networks won't
           connect. Topic matching is approximate, best in English.
         </li>
+        <li>No cryptocurrency. No memecoins.</li>
       </ul>
       <a
         href="https://github.com/undivisible/toostrangers#privacy-contract"
         target="_blank"
         rel="noreferrer"
-        >Details ↗</a
+        >Details <span class="symbol" aria-hidden="true">arrow_outward</span></a
       >
     </dialog>
     <script type="module" src="/src/main.js"></script>

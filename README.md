@@ -28,6 +28,8 @@ The application retains no chat or matching history. This is **application-level
 
 The Durable Object uses ordinary (non-hibernating) sockets and an in-memory Map. It never serializes socket attachments or preferences to durable storage. The SQLite namespace is required by Cloudflare's free-plan object provisioning; application code never opens or writes the database. Eviction/restarts lose the lobby instead of recovering history.
 
+The online number counts connected tabs, not unique people. Each page opens an anonymous presence socket with no ticket, ID, fingerprint, or preferences. Only the current aggregate is broadcast; no count history is saved. Closing or navigating away removes a tab, while silent half-open connections expire within 105 seconds. An unavailable count shows “— online” rather than a fabricated number. Presence is independent of matching and never changes a peer. Material Symbols are self-hosted; the browser does not contact Google Fonts.
+
 ### What cannot be guaranteed
 
 Cloudflare terminates HTTPS/WSS and processes IP addresses, request metadata, and STUN traffic. Disabling Worker logs does not disable Cloudflare's underlying security, network, billing, or abuse systems. The account-level Logpush inspection returned an authorization error with this deployment token; account-level exports are unverified. Live responses also contained Cloudflare `NEL` and `Report-To` headers, with a seven-day browser error-reporting policy and success sampling set to zero. That policy duration does not establish provider log retention. No provider-wide retention agreement or independent infrastructure audit is included.
@@ -38,7 +40,7 @@ Cloudflare documents that Workers Logs is enabled by default for new Workers; th
 
 IP anonymity is not provided. Direct WebRTC may disclose your IP to your peer. There is no TURN relay, so restrictive NATs, firewalls, or blocked UDP can prevent connections. No claim of cross-network reliability follows from same-network browser tests. Browsers, extensions, OS memory, screenshots, network providers, and the peer are outside this application's retention controls. Memory deletion means dropping application references, not cryptographic RAM erasure.
 
-This is for adults only. There is no age/identity verification, server-side message moderation, stored reporting, ban history, or durable abuse prevention. Do not share personal information. Leave immediately when uncomfortable. The lobby caps simultaneous sockets at 500 and rate-limits frames per connection, but anonymous clients can still abuse capacity. This is a small deployment, not a proven large-scale service.
+This is for adults only. There is no age/identity verification, server-side message moderation, stored reporting, ban history, or durable abuse prevention. Do not share personal information. Leave immediately when uncomfortable. The lobby caps matching sessions at 500 and presence sockets at 1,000, and rate-limits frames per connection, but anonymous clients can still abuse capacity. This is a small deployment, not a proven large-scale service.
 
 ## Run
 

@@ -3,6 +3,31 @@
   src: local("Helvetica Neue"), local("Arial");
   font-display: swap;
 }
+@font-face {
+  font-family: "Material Symbols Rounded";
+  src: url("/fonts/material-symbols-rounded.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+}
+.symbol {
+  font-family: "Material Symbols Rounded";
+  font-weight: 400;
+  font-style: normal;
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  font-feature-settings: "liga";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+  overflow: hidden;
+  vertical-align: middle;
+  -webkit-font-smoothing: antialiased;
+}
 :root {
   font-family: system, Arial, sans-serif;
   color: #eee;
@@ -10,6 +35,8 @@
   font-synthesis: none;
   color-scheme: dark;
   --line: #292929;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 * {
   box-sizing: border-box;
@@ -47,6 +74,10 @@ button {
   color: inherit;
   background: none;
   border: 0;
+  transition: transform 160ms var(--ease-out), color 160ms ease;
+}
+button:active {
+  transform: scale(0.97);
 }
 button:focus-visible,
 a:focus-visible,
@@ -72,16 +103,36 @@ footer {
   font-weight: 400;
   color: #999;
 }
+.header-meta,
+#online {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.header-meta {
+  gap: 18px;
+}
+#online {
+  font-size: 12px;
+  color: #999;
+  font-variant-numeric: tabular-nums;
+}
+#online .symbol {
+  font-size: 18px;
+}
 .quiet {
   font-size: 14px;
   padding: 12px;
   color: #aaa;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .quiet:hover {
   color: white;
 }
 .quiet:active {
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 main {
   flex: 1;
@@ -125,11 +176,10 @@ main {
   padding: 19px 22px;
   transition:
     background 0.15s,
-    transform 0.15s;
+    transform 160ms var(--ease-out);
 }
-.primary span {
+.primary .symbol {
   font-size: 24px;
-  line-height: 1;
 }
 .primary:hover {
   background: white;
@@ -152,15 +202,27 @@ summary {
 summary::-webkit-details-marker {
   display: none;
 }
-summary span {
+summary .symbol {
   font-size: 18px;
-  line-height: 14px;
+  transition: transform 200ms var(--ease-out);
 }
-details[open] summary span {
+details[open] summary .symbol {
   transform: rotate(45deg);
 }
 .fields {
   padding-top: 23px;
+}
+@supports (interpolate-size: allow-keywords) {
+  details::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    overflow: clip;
+    transition: block-size 200ms var(--ease-out),
+      content-visibility 200ms allow-discrete;
+  }
+  details[open]::details-content {
+    block-size: auto;
+  }
 }
 label {
   display: block;
@@ -208,6 +270,7 @@ footer {
   padding-top: 16px;
   padding-bottom: 25px;
   gap: 18px;
+  justify-content: flex-end;
 }
 footer nav {
   display: flex;
@@ -216,6 +279,16 @@ footer nav {
 }
 footer a:hover {
   color: #eee;
+}
+footer a,
+dialog > a {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+footer .symbol,
+dialog > a .symbol {
+  font-size: 14px;
 }
 #room {
   width: min(720px, 100%);
@@ -245,14 +318,97 @@ footer a:hover {
   display: flex;
   white-space: nowrap;
 }
-#messages {
+#conversation {
   flex: 1;
+  min-height: 0;
+  position: relative;
+}
+#messages {
+  height: 100%;
   overflow: auto;
   padding: 24px 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-height: 0;
+}
+#room-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+#room[data-state="waiting"] #room-state,
+#room[data-state="loading"] #room-state,
+#room[data-state="connecting"] #room-state,
+#room[data-state="reconnecting"] #room-state {
+  opacity: 1;
+}
+#room-state .encounter {
+  margin: 0;
+  gap: 18px;
+}
+#room-state .encounter i {
+  animation: encounter 1800ms var(--ease-in-out) infinite alternate;
+  animation-play-state: paused;
+}
+#room-state .encounter i + i {
+  animation-delay: -1800ms;
+}
+#room[data-state="waiting"] .encounter i,
+#room[data-state="loading"] .encounter i,
+#room[data-state="connecting"] .encounter i,
+#room[data-state="reconnecting"] .encounter i {
+  animation-play-state: running;
+}
+@keyframes encounter {
+  from { transform: translateX(-5px) rotate(-12deg); opacity: 0.4; }
+  to { transform: translateX(5px) rotate(12deg); opacity: 1; }
+}
+#room[data-state="reconnecting"] #room-state {
+  background: #000d;
+}
+#model-loading {
+  width: 168px;
+  text-align: center;
+  font-size: 11px;
+  color: #999;
+  font-variant-numeric: tabular-nums;
+}
+.load-track {
+  height: 2px;
+  background: #272727;
+  margin-top: 14px;
+  overflow: hidden;
+}
+#load-fill {
+  display: block;
+  height: 100%;
+  background: #aaa;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 180ms linear;
+}
+#home,
+#room,
+.fields,
+.bubble {
+  transition: opacity 180ms ease, transform 180ms var(--ease-out);
+}
+@starting-style {
+  #home:not([hidden]),
+  #room:not([hidden]),
+  details[open] .fields,
+  .bubble {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 .bubble {
   margin: 0;
@@ -308,9 +464,32 @@ dialog {
   max-height: 85svh;
   line-height: 1.65;
   font-size: 14px;
+  opacity: 0;
+  transform: scale(0.97);
+  transition: opacity 200ms ease, transform 250ms var(--ease-out),
+    display 250ms allow-discrete, overlay 250ms allow-discrete;
+}
+dialog[open] {
+  opacity: 1;
+  transform: scale(1);
 }
 dialog::backdrop {
   background: #000c;
+  opacity: 0;
+  transition: opacity 200ms ease, display 250ms allow-discrete,
+    overlay 250ms allow-discrete;
+}
+dialog[open]::backdrop {
+  opacity: 1;
+}
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  dialog[open]::backdrop {
+    opacity: 0;
+  }
 }
 .dialog-top {
   display: flex;
@@ -375,12 +554,29 @@ dialog strong {
   .wordmark {
     font-size: 20px;
   }
+  .header-meta {
+    gap: 4px;
+  }
+  #online {
+    gap: 5px;
+    font-size: 11px;
+  }
+  #online .symbol {
+    font-size: 16px;
+  }
   dialog {
     padding: 23px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  * {
-    transition: none !important;
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0s !important;
+    transform: none !important;
+  }
+  #load-fill {
+    transform: scaleX(var(--progress, 0)) !important;
   }
 }

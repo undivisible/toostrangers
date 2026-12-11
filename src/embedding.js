@@ -14,6 +14,10 @@ self.onmessage = async ({ data }) => {
     extractor ??= pipeline("feature-extraction", "all-MiniLM-L6-v2", {
       dtype: "q8",
       device: "wasm",
+      progress_callback: (event) => {
+        if (event.status === "progress" && event.file?.endsWith(".onnx"))
+          self.postMessage({ progress: event.progress });
+      },
     });
     const model = await extractor;
     const output = await model(data, { pooling: "mean", normalize: true });

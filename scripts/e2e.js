@@ -18,6 +18,11 @@ const requests = new Set();
 async function shot(page, name) {
   if (capture) {
     await mkdir(capture, { recursive: true });
+    await page.evaluate(() => Promise.all(
+      document.getAnimations()
+        .filter((animation) => animation.effect.getTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => {})),
+    ));
     await page.screenshot({ path: `${capture}/${name}.png`, fullPage: true });
   }
 }
@@ -73,12 +78,34 @@ try {
     clients.push({ page, context, frames });
   }
   const [a, b, c] = clients.map((client) => client.page);
+  await expect(a.locator("#start")).toHaveAccessibleName("Talk to a stranger");
+  await expect(a.locator("footer")).not.toContainText("cryptocurrency");
+  await expect(a.locator("#online-count")).toHaveText(/^[1-9]\d* online$/);
+  await expect.poll(async () => Number((await a.locator("#online-count").textContent()).split(" ")[0])).toBeGreaterThanOrEqual(3);
+  const online = Number((await a.locator("#online-count").textContent()).split(" ")[0]);
+  for (const page of [b, c]) await expect(page.locator("#online-count")).toHaveText(`${online} online`);
+  await c.goto("about:blank");
+  await expect(a.locator("#online-count")).toHaveText(`${online - 1} online`);
+  await c.goBack({ waitUntil: "commit" });
+  await expect(a.locator("#online-count")).toHaveText(`${online} online`);
+  await c.evaluate(() => window.testSockets.findLast(s => s.url.endsWith("/presence")).close());
+  await expect(a.locator("#online-count")).toHaveText(`${online - 1} online`);
+  await expect(c.locator("#online-count")).toHaveText("— online");
+  await expect(a.locator("#online-count")).toHaveText(`${online} online`, { timeout: 15_000 });
+  console.log("PASS live presence increases, decreases, resumes after navigation and recovers after socket loss without identities");
+  await a.evaluate(() => document.fonts.ready);
+  expect(await a.evaluate(() => document.fonts.check('20px "Material Symbols Rounded"'))).toBe(true);
   await shot(a, "01-home");
   await a.locator("#privacy-open").click();
   await expect(a.locator("#privacy")).toBeVisible();
+  await expect(a.locator("#privacy li").last()).toHaveText("No cryptocurrency. No memecoins.");
+  await expect(a.locator("#privacy li").first()).toHaveText("We don’t save your chats or track you.");
+  await expect(a.locator("#privacy")).not.toContainText("Provider-wide");
   await shot(a, "02-privacy");
   await a.keyboard.press("Escape");
   await a.locator("#start").click();
+  await expect(a.locator("#room")).toHaveAttribute("data-state", "waiting");
+  await expect(a.locator("#room-state")).toHaveCSS("opacity", "1");
   await shot(a, "03-waiting");
   await b.locator("#start").click();
   await connected(a, b);
@@ -101,7 +128,7 @@ try {
   const joinCount = clients[0].frames
     .map((f) => JSON.parse(f))
     .filter((f) => f.type === "join").length;
-  await a.evaluate(() => window.testSockets.at(-1).close());
+  await a.evaluate(() => window.testSockets.findLast(s => s.url.endsWith("/connect")).close());
   await expect
     .poll(
       () =>
@@ -142,7 +169,7 @@ try {
     .filter((f) => f.type === "resume").length;
   await Promise.all(
     [a, b].map((page) =>
-      page.evaluate(() => window.testSockets.at(-1).close()),
+      page.evaluate(() => window.testSockets.findLast(s => s.url.endsWith("/connect")).close()),
     ),
   );
   await expect
@@ -203,6 +230,7 @@ try {
   for (let i = 0; i < 3; i++)
     await preferences(clients[i].page, { topic: topics[i] });
   await a.locator("#start").click();
+  await shot(a, "10-topic-loading");
   await expect(a.locator("#status")).toHaveText("Finding someone…", {
     timeout: 120_000,
   });
@@ -254,6 +282,13 @@ try {
   await shot(a, "07-narrow-home");
   await preferences(a);
   await shot(a, "08-narrow-preferences");
+  await a.locator("#privacy-open").click();
+  await shot(a, "11-narrow-privacy");
+  await a.keyboard.press("Escape");
+  await a.emulateMedia({ reducedMotion: "reduce" });
+  await a.locator("#start").click();
+  await expect(a.locator("#room-state .encounter i").first()).toHaveCSS("animation-name", "none");
+  await a.locator("#leave").click();
   expect(
     await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true);

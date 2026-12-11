@@ -10,7 +10,7 @@ export default {
         { headers: { "Cache-Control": "no-store" } },
       );
     if (
-      url.pathname !== "/connect" ||
+      !["/connect", "/presence"].includes(url.pathname) ||
       request.headers.get("Upgrade") !== "websocket"
     )
       return new Response("Not found", { status: 404 });
@@ -25,8 +25,10 @@ export default {
 
 export class Lobby extends DurableObject {
   clients = new Map();
+  visitors = new Set();
 
-  fetch() {
+  fetch(request) {
+    if (new URL(request.url).pathname === "/presence") return this.presence();
     const pair = new WebSocketPair();
     const client = pair[0],
       ws = pair[1];
@@ -149,6 +151,44 @@ export class Lobby extends DurableObject {
     ws.addEventListener("close", suspend);
     ws.addEventListener("error", suspend);
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  presence() {
+    if (this.visitors.size >= 1000)
+      return new Response("Full", { status: 503 });
+    const [client, ws] = Object.values(new WebSocketPair());
+    ws.accept();
+    const visitor = { ws, lastSeen: Date.now() };
+    this.visitors.add(visitor);
+    const close = () => {
+      if (!this.visitors.delete(visitor)) return;
+      clearInterval(heartbeat);
+      try { ws.close(1000, "Offline"); } catch { /* Already closed. */ }
+      this.broadcastPresence();
+    };
+    const heartbeat = setInterval(() => {
+      if (Date.now() - visitor.lastSeen > 90_000) close();
+    }, 15_000);
+    ws.addEventListener("message", ({ data }) => {
+      if (data !== '{"type":"ping"}') return close();
+      // Only one heartbeat response per five seconds; no identity or preferences.
+      if (Date.now() - visitor.lastSeen < 5000) return;
+      visitor.lastSeen = Date.now();
+      try {
+        ws.send(JSON.stringify({ type: "presence", count: this.visitors.size }));
+      } catch { close(); }
+    });
+    ws.addEventListener("close", close);
+    ws.addEventListener("error", close);
+    this.broadcastPresence();
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  broadcastPresence() {
+    const data = JSON.stringify({ type: "presence", count: this.visitors.size });
+    for (const { ws } of this.visitors) {
+      try { ws.send(data); } catch { /* Close or heartbeat removes stale sockets. */ }
+    }
   }
 
   pause(entry) {
