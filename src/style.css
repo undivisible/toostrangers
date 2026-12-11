@@ -258,6 +258,8 @@ input::placeholder {
 }
 select {
   appearance: auto;
+}
+select:focus-visible {
   outline-offset: -3px;
 }
 .gender-fields,
